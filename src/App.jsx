@@ -345,34 +345,97 @@ function StatPill({ icon, iconClass, value, label }) {
 }
 
 function MilestoneBadges({ streak = 12, lang = 'en' }) {
+  const streakProgress = Math.min(100, Math.max(0, (streak / 30) * 100));
   const badges = [
-    { icon: 'celebration', title: t(lang, 'mb1Title'), sub: t(lang, 'mb1Sub'), status: t(lang, 'unlocked'), locked: false },
-    { icon: 'emoji_events', title: t(lang, 'mb2Title'), sub: t(lang, 'mb2Sub'), status: t(lang, 'unlocked'), locked: false },
-    { icon: 'local_fire_department', title: t(lang, 'mb3Title'), sub: t(lang, 'mb3Sub'), status: t(lang, 'daysLeft', { n: Math.max(0, 60 - streak) }), locked: streak < 60 },
-    { icon: 'directions_walk', title: t(lang, 'mb4Title'), sub: t(lang, 'mb4Sub'), status: t(lang, 'degToGo'), locked: true },
+    { icon: 'celebration', title: t(lang, 'mb1Title'), sub: t(lang, 'mb1Sub'), meta: t(lang, 'unlocked'), locked: false, accent: 'gold', bar: 100 },
+    { icon: 'emoji_events', title: t(lang, 'mb2Title'), sub: t(lang, 'mb2Sub'), meta: t(lang, 'unlocked'), locked: false, accent: 'rose', bar: 100 },
+    { icon: 'local_fire_department', title: t(lang, 'mb3Title'), sub: t(lang, 'mb3Sub'), meta: t(lang, 'daysLeft', { n: Math.max(0, 60 - streak) }), locked: streak < 60, accent: 'ember', bar: Math.min(100, Math.round((streak / 60) * 100)) },
+    { icon: 'directions_walk', title: t(lang, 'mb4Title'), sub: t(lang, 'mb4Sub'), meta: t(lang, 'degToGo'), locked: true, accent: 'sky', bar: 87 },
   ];
+  const unlocked = badges.filter((b) => !b.locked).length;
+  const accents = {
+    gold: 'from-amber-300 via-amber-400 to-yellow-500 text-amber-950 shadow-amber-500/30',
+    rose: 'from-rose-300 via-rose-400 to-pink-500 text-white shadow-rose-500/30',
+    ember: 'from-orange-400 via-orange-500 to-red-500 text-white shadow-orange-500/30',
+    sky: 'from-sky-300 via-cyan-400 to-teal-500 text-white shadow-cyan-500/30',
+  };
+  const ringColors = {
+    gold: { track: '#fde68a', fill: '#f59e0b' },
+    rose: { track: '#fecdd3', fill: '#f43f5e' },
+    ember: { track: '#fed7aa', fill: '#f97316' },
+    sky: { track: '#bae6fd', fill: '#0ea5e9' },
+  };
   return (
-    <GlassCard className="p-4 space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-        <div className="min-w-0">
-          <h2 className="text-headline-md text-on-surface">{t(lang, 'milestones')}</h2>
-          <p className="text-body-sm text-on-surface-variant mt-0.5">{t(lang, 'milestonesSub')}</p>
-        </div>
-        <span className="text-label-sm text-secondary bg-secondary-container/50 px-2 py-1 rounded-full whitespace-nowrap">{t(lang, 'unlockedCount', { n: 2 })}</span>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        {badges.map((m) => (
-          <div key={m.title} className={`rounded-xl p-3 border ${m.locked ? 'bg-surface-container-low/60 border-transparent' : 'bg-primary-fixed/35 border-primary-fixed/60'}`}>
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <div className={`w-8 h-8 rounded-full flex items-center justify-center ${m.locked ? 'bg-surface-container-high text-on-surface-variant' : 'bg-white/80 text-primary'}`}>
-                <Icon name={m.icon} size={16} fill={m.locked ? 0 : 1} />
-              </div>
-              <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${m.locked ? 'text-on-surface-variant bg-white/60' : 'text-primary bg-white/80'}`}>{m.status}</span>
-            </div>
-            <p className="text-label-lg text-on-surface leading-snug">{m.title}</p>
-            <p className="text-body-sm text-on-surface-variant mt-1 leading-snug">{m.sub}</p>
+    <GlassCard className="relative overflow-hidden p-4">
+      <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-gradient-to-br from-secondary-container/50 to-primary-fixed/40 blur-2xl" />
+      <div aria-hidden="true" className="pointer-events-none absolute -bottom-12 -left-8 h-28 w-28 rounded-full bg-gradient-to-tr from-amber-200/50 to-rose-200/40 blur-2xl" />
+      <div className="relative space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+          <div className="min-w-0">
+            <h2 className="text-headline-md text-on-surface">{t(lang, 'milestones')}</h2>
+            <p className="text-body-sm text-on-surface-variant mt-0.5">{t(lang, 'milestonesSub')}</p>
           </div>
-        ))}
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-3 py-1.5 text-[11px] font-bold text-on-primary shadow-sm">
+            <Icon name="emoji_events" size={14} fill={1} />
+            {t(lang, 'unlockedCount', { n: unlocked })}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          {badges.map((m) => {
+            const R = 17;
+            const C = 2 * Math.PI * R;
+            const off = C - (C * m.bar) / 100;
+            return (
+              <div
+                key={m.title}
+                aria-label={`${m.title}: ${m.meta}`}
+                className={`relative overflow-hidden rounded-2xl p-3 transition-transform duration-200 ${m.locked ? 'border border-outline-variant/25 bg-surface-container-low/70' : 'badge-shine border border-white/70 bg-gradient-to-br from-white/85 to-primary-fixed/30 shadow-[0_6px_18px_-6px_rgba(13,74,84,0.25)] active:scale-[0.98]'}`}
+              >
+                <div className="relative mb-2.5 flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5">
+                  <div className="relative h-11 w-11 shrink-0">
+                    <svg viewBox="0 0 44 44" className="h-11 w-11 -rotate-90" aria-hidden="true">
+                      <circle cx="22" cy="22" r={R} fill="none" stroke={ringColors[m.accent].track} strokeWidth="3.5" />
+                      <circle cx="22" cy="22" r={R} fill="none" stroke={ringColors[m.accent].fill} strokeWidth="3.5" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={off.toFixed(1)} />
+                    </svg>
+                    <div className={`absolute inset-[5px] flex items-center justify-center rounded-full bg-gradient-to-br shadow-md ${m.locked ? 'from-surface-container-high to-surface-container text-on-surface-variant grayscale' : `${accents[m.accent]} trophy-float`}`}>
+                      <Icon name={m.icon} size={18} fill={m.locked ? 0 : 1} />
+                    </div>
+                    {!m.locked && (
+                      <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-secondary text-white shadow-sm" aria-hidden="true">
+                        <Icon name="check" size={11} fill={1} />
+                      </span>
+                    )}
+                  </div>
+                  <span className={`inline-flex min-w-0 max-w-full items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold leading-tight ${m.locked ? 'bg-white/70 text-on-surface-variant' : 'bg-secondary-container/70 text-on-secondary-container'}`}>
+                    {!m.locked && <Icon name="lock_open" size={11} fill={1} className="shrink-0" />}
+                    <span className="min-w-0 break-words">{m.meta}</span>
+                  </span>
+                </div>
+                <p className={`text-label-lg leading-snug ${m.locked ? 'text-on-surface-variant' : 'text-on-surface'}`}>{m.title}</p>
+                <p className="mt-1 text-body-sm leading-snug text-on-surface-variant">{m.sub}</p>
+                <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface-container-high/70" role="progressbar" aria-valuenow={m.bar} aria-valuemin={0} aria-valuemax={100} aria-label={m.title}>
+                  <div className={`h-full rounded-full transition-all duration-500 ${m.locked ? 'bg-outline-variant' : 'bg-gradient-to-r from-secondary to-primary-fixed-dim'}`} style={{ width: `${m.bar}%` }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="rounded-2xl border border-white/60 bg-white/60 p-3 shadow-sm backdrop-blur-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex min-w-0 items-center gap-2">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-orange-400 to-red-500 text-white shadow-md shadow-orange-500/30">
+                <Icon name="local_fire_department" size={16} fill={1} />
+              </span>
+              <span className="truncate text-label-lg text-on-surface">{t(lang, 'mb1Title')}</span>
+            </span>
+            <span className="shrink-0 text-[11px] font-bold text-on-secondary-container">{streak}/30</span>
+          </div>
+          <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-surface-container-high" role="progressbar" aria-valuenow={Math.round(streakProgress)} aria-valuemin={0} aria-valuemax={100} aria-label={t(lang, 'mb1Title')}>
+            <div className="h-full rounded-full bg-gradient-to-r from-amber-300 via-orange-400 to-red-500 transition-all duration-700" style={{ width: `${streakProgress}%` }} />
+          </div>
+        </div>
       </div>
     </GlassCard>
   );
