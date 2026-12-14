@@ -1,4 +1,5 @@
 ﻿import React, { useCallback, useMemo, useState, useEffect } from 'react';
+import { t, loadLanguage, saveLanguage, LANGS } from './i18n';
 
 import { ClockGauge as BioLegClockGauge } from './bioleg/ClockGauge';
 import { calculateModelResults as calcBioLeg, biomarkerValuesToMap } from './bioleg/calculator';
@@ -12,6 +13,24 @@ import {
 } from './storage';
 
 const defaultBiomarkers = defaultBiomarkersFromModel(BIOLEG_MODEL);
+
+function pkgLimbsLabel(lang, pkg) {
+  return pkg.limbs.toLowerCase().includes('four') ? t(lang, 'fourLimbs') : t(lang, 'twoLimbs');
+}
+function pkgDurationLabel(lang, pkg) {
+  const d = parseInt(pkg.duration, 10);
+  if (d === 7) return t(lang, 'days7');
+  if (d === 15) return t(lang, 'days15');
+  if (d === 30) return t(lang, 'days30');
+  return pkg.duration;
+}
+function pkgLabel(lang, pkg) {
+  return t(lang, 'pkg_twoLimbsDays', {
+    grade: pkg.grade,
+    limbs: pkgLimbsLabel(lang, pkg),
+    duration: pkgDurationLabel(lang, pkg),
+  });
+}
 
 const TREATMENT_PACKAGES = {
   'g1_2_two_7':   { label: 'Grade I & II - Two Limbs - 7 Days', grade: 'Grade I & II', limbs: 'Two Limbs (Upper/Lower)', duration: '7 Days', meds: [
@@ -163,13 +182,32 @@ function Icon({ name, size = 20, fill = 0, className = '' }) {
   );
 }
 
-function BottomNav({ active, onSelect }) {
+function LanguageSwitcher({ lang, onChange, labelKey = 'chooseLanguage' }) {
+  return (
+    <div className="w-full max-w-sm">
+      <p className="text-label-sm text-on-surface-variant mb-2 text-center font-medium">{t(lang, labelKey)}</p>
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-surface-container-low border border-outline-variant/30" role="group" aria-label={t(lang, labelKey)}>
+        {LANGS.map((l) => (
+          <button
+            key={l.code}
+            type="button"
+            onClick={() => onChange(l.code)}
+            aria-pressed={lang === l.code}
+            className={`py-2 rounded-full text-label-md transition-all duration-200 ${lang === l.code ? 'bg-primary text-on-primary font-semibold shadow-sm' : 'text-on-surface-variant hover:text-on-surface font-medium'}`}
+          >{l.label}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BottomNav({ active, onSelect, lang = 'en' }) {
   const items = [
-    { path: 'home', label: 'Home', icon: 'home' },
-    { path: 'progress', label: 'Progress', icon: 'monitoring' },
-    { path: 'care-plan', label: 'Care Plan', icon: 'assignment' },
-    { path: 'meds', label: 'Meds', icon: 'medication' },
-    { path: 'profile', label: 'Profile', icon: 'person' },
+    { path: 'home', label: t(lang, 'nav_home'), icon: 'home' },
+    { path: 'progress', label: t(lang, 'nav_progress'), icon: 'monitoring' },
+    { path: 'care-plan', label: t(lang, 'nav_care'), icon: 'assignment' },
+    { path: 'meds', label: t(lang, 'nav_meds'), icon: 'medication' },
+    { path: 'profile', label: t(lang, 'nav_profile'), icon: 'person' },
   ];
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 pb-[max(0.75rem,env(safe-area-inset-bottom))] px-3 pointer-events-none">
@@ -185,7 +223,7 @@ function BottomNav({ active, onSelect }) {
               aria-current={isActive ? 'page' : undefined}
             >
               <Icon name={item.icon} size={22} fill={isActive ? 1 : 0} />
-              <span className={`text-[10px] ${isActive ? 'font-semibold' : 'font-medium'}`}>{item.label}</span>
+              <span className={`text-[10px] leading-tight text-center px-0.5 ${isActive ? 'font-semibold' : 'font-medium'}`}>{item.label}</span>
             </button>
           );
         })}
@@ -194,14 +232,14 @@ function BottomNav({ active, onSelect }) {
   );
 }
 
-function PageShell({ title, onBack, children, navActive, onSelectNav, rightSlot }) {
+function PageShell({ title, onBack, children, navActive, onSelectNav, rightSlot, lang = 'en' }) {
   return (
     <div className="fixed inset-0 z-10 bg-background overflow-y-auto overflow-x-hidden">
       <header className="sticky top-0 z-40 bg-surface/90 backdrop-blur-xl border-b border-outline-variant/20 pt-[max(0.25rem,env(safe-area-inset-top))]">
         <div className="max-w-md mx-auto h-16 px-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             {onBack ? (
-              <button className="w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-on-surface hover:bg-surface-container transition-all duration-200" onClick={onBack} aria-label="Go back">
+              <button className="w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-on-surface hover:bg-surface-container transition-all duration-200" onClick={onBack} aria-label={t(lang, 'goBack')}>
                 <Icon name="arrow_back" size={20} />
               </button>
             ) : null}
@@ -209,14 +247,14 @@ function PageShell({ title, onBack, children, navActive, onSelectNav, rightSlot 
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             {rightSlot}
-            <button className="w-10 h-10 flex items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-all duration-200" aria-label="Notifications">
+            <button className="w-10 h-10 flex items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-all duration-200" aria-label={t(lang, 'notifications')}>
               <Icon name="notifications" size={20} />
             </button>
           </div>
         </div>
       </header>
       <main className="max-w-md mx-auto px-4 pt-4 pb-28 space-y-4">{children}</main>
-      <BottomNav active={navActive} onSelect={onSelectNav} />
+      <BottomNav active={navActive} onSelect={onSelectNav} lang={lang} />
     </div>
   );
 }
@@ -239,21 +277,21 @@ function StatPill({ icon, iconClass, value, label }) {
   );
 }
 
-function MilestoneBadges({ streak = 12 }) {
+function MilestoneBadges({ streak = 12, lang = 'en' }) {
   const badges = [
-    { icon: 'celebration', title: '30-day streak', sub: 'Daily check-ins completed', status: 'Unlocked', locked: false },
-    { icon: 'emoji_events', title: 'Pain-free morning', sub: 'Reported 0/10 stiffness', status: 'Unlocked', locked: false },
-    { icon: 'local_fire_department', title: '60-day consistency', sub: 'Keep your streak going', status: `${Math.max(0, 60 - streak)} days left`, locked: streak < 60 },
-    { icon: 'directions_walk', title: 'Full knee flexion', sub: 'Reach 135° ROM target', status: '17° to go', locked: true },
+    { icon: 'celebration', title: t(lang, 'mb1Title'), sub: t(lang, 'mb1Sub'), status: t(lang, 'unlocked'), locked: false },
+    { icon: 'emoji_events', title: t(lang, 'mb2Title'), sub: t(lang, 'mb2Sub'), status: t(lang, 'unlocked'), locked: false },
+    { icon: 'local_fire_department', title: t(lang, 'mb3Title'), sub: t(lang, 'mb3Sub'), status: t(lang, 'daysLeft', { n: Math.max(0, 60 - streak) }), locked: streak < 60 },
+    { icon: 'directions_walk', title: t(lang, 'mb4Title'), sub: t(lang, 'mb4Sub'), status: t(lang, 'degToGo'), locked: true },
   ];
   return (
     <GlassCard className="p-4 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div className="min-w-0">
-          <h2 className="text-headline-md text-on-surface">Milestone Badges</h2>
-          <p className="text-body-sm text-on-surface-variant mt-0.5">Celebrate your recovery consistency.</p>
+          <h2 className="text-headline-md text-on-surface">{t(lang, 'milestones')}</h2>
+          <p className="text-body-sm text-on-surface-variant mt-0.5">{t(lang, 'milestonesSub')}</p>
         </div>
-        <span className="text-label-sm text-secondary bg-secondary-container/50 px-2 py-1 rounded-full whitespace-nowrap">2 of 4 unlocked</span>
+        <span className="text-label-sm text-secondary bg-secondary-container/50 px-2 py-1 rounded-full whitespace-nowrap">{t(lang, 'unlockedCount', { n: 2 })}</span>
       </div>
       <div className="grid grid-cols-2 gap-2">
         {badges.map((m) => (
@@ -273,7 +311,7 @@ function MilestoneBadges({ streak = 12 }) {
   );
 }
 
-function ReportUploadModal({ isOpen, onClose, onAnalyzeComplete }) {
+function ReportUploadModal({ isOpen, onClose, onAnalyzeComplete, lang = 'en' }) {
   const [fileName, setFileName] = useState('');
   const [status, setStatus] = useState('idle');
 
@@ -301,10 +339,10 @@ function ReportUploadModal({ isOpen, onClose, onAnalyzeComplete }) {
       <div className="w-full max-w-md rounded-2xl bg-surface-container-lowest p-4 shadow-2xl border border-outline-variant/20 mb-20 sm:mb-0">
         <div className="flex items-center justify-between gap-3 mb-3">
           <div>
-            <h3 className="text-headline-md text-on-surface">Upload Report</h3>
-            <p className="text-body-sm text-on-surface-variant">Attach a lab/assessment report for review.</p>
+            <h3 className="text-headline-md text-on-surface">{t(lang, 'uploadReport')}</h3>
+            <p className="text-body-sm text-on-surface-variant">{t(lang, 'uploadReportSub')}</p>
           </div>
-          <button className="w-9 h-9 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center hover:bg-surface-container-high" onClick={onClose} aria-label="Close">
+          <button className="w-9 h-9 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center hover:bg-surface-container-high" onClick={onClose} aria-label={t(lang, 'close')}>
             <Icon name="close" size={18} />
           </button>
         </div>
@@ -314,18 +352,18 @@ function ReportUploadModal({ isOpen, onClose, onAnalyzeComplete }) {
           <div className="mx-auto w-11 h-11 rounded-full bg-primary-fixed text-on-primary-fixed flex items-center justify-center mb-2">
             <Icon name="upload_file" size={20} />
           </div>
-          <p className="text-label-lg text-on-surface">{fileName || 'Choose a report file'}</p>
-          <p className="text-body-sm text-on-surface-variant mt-1">PDF or image. File stays on this device in this demo.</p>
+          <p className="text-label-lg text-on-surface break-all">{fileName || t(lang, 'chooseFile')}</p>
+          <p className="text-body-sm text-on-surface-variant mt-1">{t(lang, 'fileHint')}</p>
         </label>
 
-        <div className="mt-4 flex items-center justify-between gap-3">
-          <p className="text-label-sm text-on-surface-variant min-h-[18px]">
-            {status === 'analyzing' ? 'Analyzing report…' : status === 'done' ? 'Report attached for clinician review.' : fileName ? 'Ready to analyze.' : 'No file selected.'}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-label-sm text-on-surface-variant min-h-[18px] min-w-0">
+            {status === 'analyzing' ? t(lang, 'analyzingReport') : status === 'done' ? t(lang, 'reportAttached') : fileName ? t(lang, 'readyToAnalyze') : t(lang, 'noFile')}
           </p>
-          <div className="flex items-center gap-2">
-            <button onClick={onClose} className="px-3 py-2 rounded-full text-on-surface-variant text-label-md hover:bg-surface-container">Close</button>
-            <button onClick={runAnalyze} disabled={!fileName || status === 'analyzing'} className="px-4 py-2 rounded-full bg-primary text-on-primary text-label-md disabled:opacity-50 disabled:cursor-not-allowed">
-              {status === 'analyzing' ? 'Analyzing…' : status === 'done' ? 'Done' : 'Analyze'}
+          <div className="flex items-center gap-2 shrink-0">
+            <button onClick={onClose} className="px-3 py-2 rounded-full text-on-surface-variant text-label-md hover:bg-surface-container whitespace-nowrap">{t(lang, 'close')}</button>
+            <button onClick={runAnalyze} disabled={!fileName || status === 'analyzing'} className="px-4 py-2 rounded-full bg-primary text-on-primary text-label-md disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap">
+              {status === 'analyzing' ? t(lang, 'analyzing') : status === 'done' ? t(lang, 'doneBtn') : t(lang, 'analyzeBtn')}
             </button>
           </div>
         </div>
@@ -333,7 +371,7 @@ function ReportUploadModal({ isOpen, onClose, onAnalyzeComplete }) {
     </div>
   );
 }
-function WelcomePage({ onGetStarted }) {
+function WelcomePage({ onGetStarted, lang = 'en', onChangeLang }) {
   return (
     <div className="bg-background text-on-background min-h-screen flex flex-col justify-between relative overflow-hidden selection:bg-secondary-container selection:text-on-secondary-container">
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
@@ -354,27 +392,28 @@ function WelcomePage({ onGetStarted }) {
         <div className="w-full max-w-xs mx-auto space-y-space-sm min-w-0">
           <h1 className="font-headline-lg-mobile text-headline-lg-mobile text-primary tracking-tight break-words">OPTM Health Care</h1>
           <p className="font-body-md text-body-md text-on-surface-variant leading-relaxed break-words">
-            Precision Musculoskeletal &amp; Pain Recovery
+            {t(lang, 'welcomeTagline')}
           </p>
         </div>
       </main>
       <footer className="relative z-10 w-full px-margin pb-space-xl pt-space-md flex flex-col items-center gap-space-md">
+        {onChangeLang && <LanguageSwitcher lang={lang} onChange={onChangeLang} />}
         <button
           onClick={onGetStarted}
           className="w-full max-w-sm min-h-[52px] rounded-full bg-primary-container text-on-primary font-label-lg text-label-lg shadow-lg shadow-primary-container/20 hover:bg-primary active:scale-98 transition-all duration-200 flex items-center justify-center gap-space-sm"
         >
-          <span>Get Started</span>
+          <span>{t(lang, 'getStarted')}</span>
           <span className="material-symbols-outlined text-[18px]" data-icon="arrow_forward">arrow_forward</span>
         </button>
         <div className="inline-flex items-center gap-space-xs px-space-md py-space-xs rounded-full bg-surface-container-lowest/75 backdrop-blur-md border border-outline-variant/40 shadow-sm">
           <span className="material-symbols-outlined text-[14px] text-secondary" data-icon="verified_user" style={{ fontVariationSettings: "'FILL' 1" }}>verified_user</span>
-          <span className="font-label-sm text-label-sm text-on-surface-variant whitespace-nowrap">HIPAA-Secure • Clinic Connected</span>
+          <span className="font-label-sm text-label-sm text-on-surface-variant whitespace-nowrap">{t(lang, 'hipaa')}</span>
         </div>
       </footer>
     </div>
   );
 }
-function DashboardPage({ data, navTo }) {
+function DashboardPage({ data, navTo, lang = 'en' }) {
   const medsTakenCount = data.medications.filter((m) => m.taken).length;
   const medsTotal = data.medications.length;
   const exerciseCompleted = data.exercises.filter((e) => e.completed).length;
@@ -391,17 +430,17 @@ function DashboardPage({ data, navTo }) {
         <div className="flex items-center justify-between mb-4">
           <div className="inline-flex items-center gap-1.5 bg-white/75 backdrop-blur-md border border-white/80 px-2.5 py-1 rounded-full shadow-sm">
             <span className="w-2 h-2 rounded-full bg-teal-600" />
-            <span className="text-[11px] font-semibold tracking-wide text-teal-950/80">OPTM Healthcare</span>
+            <span className="text-[11px] font-semibold tracking-wide text-teal-950/80">{t(lang, 'optmHealthcare')}</span>
           </div>
-          <button onClick={() => navTo('profile')} className="w-10 h-10 rounded-full glass-card flex items-center justify-center text-slate-700 hover:text-teal-700 transition-all duration-200" aria-label="Open profile">
+          <button onClick={() => navTo('profile')} className="w-10 h-10 rounded-full glass-card flex items-center justify-center text-slate-700 hover:text-teal-700 transition-all duration-200" aria-label={t(lang, 'openProfile')}>
             <Icon name="person" size={20} />
           </button>
         </div>
-        <p className="text-[13px] font-medium text-slate-500">Good morning</p>
+        <p className="text-[13px] font-medium text-slate-500">{t(lang, 'goodMorning')}</p>
         <h1 className="text-[28px] font-extrabold leading-tight tracking-tight text-slate-900 mt-1">
-          Hello, {data.patientName.split(' ')[0]} <span aria-hidden="true">👋</span>
+          {t(lang, 'hello', { name: data.patientName.split(' ')[0] })} <span aria-hidden="true">👋</span>
         </h1>
-        <p className="text-[13px] text-slate-500 mt-1">Your recovery plan is on track today.</p>
+        <p className="text-[13px] text-slate-500 mt-1">{t(lang, 'recoveryOnTrack')}</p>
       </header>
 
       <main className="relative z-10 max-w-md mx-auto px-4 space-y-4 mt-2 pb-28">
@@ -409,17 +448,17 @@ function DashboardPage({ data, navTo }) {
           <button onClick={() => navTo('progress')} className="glass-card rounded-2xl p-3 text-left hover:bg-white/90 transition-all duration-200 active:scale-[0.99]">
             <div className="w-8 h-8 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center mb-2"><Icon name="sentiment_satisfied" size={18} /></div>
             <p className="text-[19px] font-bold text-slate-900 leading-none">{data.painScore}/10</p>
-            <p className="text-[11px] font-medium text-slate-500 mt-1">Pain score</p>
+            <p className="text-[11px] font-medium text-slate-500 mt-1">{t(lang, 'painScore')}</p>
           </button>
           <button onClick={() => navTo('meds')} className="glass-card rounded-2xl p-3 text-left hover:bg-white/90 transition-all duration-200 active:scale-[0.99]">
             <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mb-2"><Icon name="medication" size={18} /></div>
             <p className="text-[19px] font-bold text-slate-900 leading-none">{medsTakenCount}/{medsTotal}</p>
-            <p className="text-[11px] font-medium text-slate-500 mt-1">Meds taken</p>
+            <p className="text-[11px] font-medium text-slate-500 mt-1">{t(lang, 'medsTaken')}</p>
           </button>
           <div className="glass-card rounded-2xl p-3 text-left">
             <div className="w-8 h-8 rounded-full bg-cyan-100 text-cyan-700 flex items-center justify-center mb-2"><Icon name="local_fire_department" size={18} /></div>
-            <p className="text-[19px] font-bold text-slate-900 leading-none">Day {data.recoveryDay}</p>
-            <p className="text-[11px] font-medium text-slate-500 mt-1">Recovery</p>
+            <p className="text-[19px] font-bold text-slate-900 leading-none">{t(lang, 'dayN', { n: data.recoveryDay })}</p>
+            <p className="text-[11px] font-medium text-slate-500 mt-1">{t(lang, 'recoveryDayLabel')}</p>
           </div>
         </section>
 
@@ -429,12 +468,12 @@ function DashboardPage({ data, navTo }) {
             <div className="space-y-1 min-w-0">
               <div className="inline-flex items-center gap-1.5 text-white/90 text-[12px] font-medium">
                 <Icon name="track_changes" size={16} fill={1} />
-                <span>Today's mobility goal</span>
+                <span>{t(lang, 'todaysMobilityGoal')}</span>
               </div>
-              <h2 className="text-[22px] font-bold tracking-tight leading-snug">Daily exercise progress</h2>
-              <p className="text-[13px] text-white/85">{exerciseCompleted} of {data.exerciseTotal} exercises complete</p>
+              <h2 className="text-[22px] font-bold tracking-tight leading-snug">{t(lang, 'dailyExerciseProgress')}</h2>
+              <p className="text-[13px] text-white/85">{t(lang, 'exercisesComplete', { done: exerciseCompleted, total: data.exerciseTotal })}</p>
             </div>
-            <button onClick={() => navTo('care-plan')} className="w-11 h-11 rounded-full bg-white text-[#0D4A54] flex items-center justify-center shadow-md hover:scale-[1.03] active:scale-95 transition-transform shrink-0" aria-label="Open care plan">
+            <button onClick={() => navTo('care-plan')} className="w-11 h-11 rounded-full bg-white text-[#0D4A54] flex items-center justify-center shadow-md hover:scale-[1.03] active:scale-95 transition-transform shrink-0" aria-label={t(lang, 'openCarePlan')}>
               <Icon name="chevron_right" size={24} fill={1} />
             </button>
           </div>
@@ -454,29 +493,29 @@ function DashboardPage({ data, navTo }) {
                   <Icon name="timer" size={18} fill={1} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-label-lg text-on-surface">BioLeg Health Clock</p>
-                  <p className="text-body-sm text-on-surface-variant truncate">Biological vs chronological age</p>
+                  <p className="text-label-lg text-on-surface">{t(lang, 'biolegClock')}</p>
+                  <p className="text-body-sm text-on-surface-variant truncate">{t(lang, 'bioVsChronoSub')}</p>
                 </div>
               </div>
               <div className="text-right shrink-0">
-                <p className="text-headline-md text-primary">{bio.bioAge} yrs</p>
+                <p className="text-headline-md text-primary">{bio.bioAge} {t(lang, 'yrs')}</p>
                 <p className={`text-[11px] mt-0.5 ${bio.deltaAge <= 0 ? 'text-secondary' : 'text-tertiary'}`}>
-                  {bio.deltaAge <= 0 ? 'On track / younger' : `+${bio.deltaAge} yrs gap`}
+                  {bio.deltaAge <= 0 ? t(lang, 'onTrackYounger') : t(lang, 'yrsGap', { n: bio.deltaAge })}
                 </p>
               </div>
             </div>
             <div className="mt-3 h-1.5 w-full rounded-full bg-surface-container-low overflow-hidden">
               <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, Math.max(10, (data.chronoAge / Math.max(bio.bioAge, 1)) * 70))}%` }} />
             </div>
-            <p className="mt-2 text-[11px] text-secondary font-medium inline-flex items-center gap-1">View full clock <Icon name="chevron_right" size={14} /></p>
+            <p className="mt-2 text-[11px] text-secondary font-medium inline-flex items-center gap-1">{t(lang, 'viewFullClock')} <Icon name="chevron_right" size={14} /></p>
           </button>
         </section>
 
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <h2 className="text-[17px] font-bold text-slate-900 tracking-tight">Care &amp; schedule</h2>
+            <h2 className="text-[17px] font-bold text-slate-900 tracking-tight">{t(lang, 'careSchedule')}</h2>
             <button onClick={() => navTo('progress')} className="inline-flex items-center text-[12px] font-semibold text-slate-500 hover:text-teal-700 transition-all duration-200">
-              View progress <Icon name="chevron_right" size={16} />
+              {t(lang, 'viewProgress')} <Icon name="chevron_right" size={16} />
             </button>
           </div>
           <div className="glass-card rounded-2xl p-3.5 flex items-center justify-between gap-3">
@@ -486,10 +525,10 @@ function DashboardPage({ data, navTo }) {
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <p className="text-[14px] font-semibold text-slate-900">Tomorrow, 10:30 AM</p>
-                  <span className="text-[10px] font-semibold text-teal-800 bg-teal-100 px-2 py-0.5 rounded-full">In 22 hrs</span>
+                  <p className="text-[14px] font-semibold text-slate-900">{t(lang, 'tomorrow1030')}</p>
+                  <span className="text-[10px] font-semibold text-teal-800 bg-teal-100 px-2 py-0.5 rounded-full">{t(lang, 'in22hrs')}</span>
                 </div>
-                <p className="text-[12px] text-slate-500 truncate">Dr. Ananya Sharma • In-clinic orthopedic PT</p>
+                <p className="text-[12px] text-slate-500 truncate">{t(lang, 'doctorSub')}</p>
               </div>
             </div>
           </div>
@@ -498,28 +537,28 @@ function DashboardPage({ data, navTo }) {
               <img alt="Dr. Ananya Sharma" className="w-10 h-10 rounded-full object-cover ring-2 ring-white shrink-0" src="https://images.unsplash.com/photo-1559839734-2d71e8288e59?w=100&q=70&auto=format&fit=crop" />
               <div className="min-w-0">
                 <p className="text-[14px] font-semibold text-slate-900 truncate">Dr. Ananya Sharma</p>
-                <p className="text-[12px] text-slate-500 truncate">Primary care lead • Orthopedic rehab</p>
+                <p className="text-[12px] text-slate-500 truncate">{t(lang, 'doctorRole')}</p>
               </div>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <button className="w-9 h-9 rounded-full bg-teal-50 text-teal-700 hover:bg-teal-100 flex items-center justify-center transition-all duration-200" aria-label="Message doctor"><Icon name="chat" size={18} /></button>
-              <button className="w-9 h-9 rounded-full bg-teal-50 text-teal-700 hover:bg-teal-100 flex items-center justify-center transition-all duration-200" aria-label="Call doctor"><Icon name="call" size={18} /></button>
+              <button className="w-9 h-9 rounded-full bg-teal-50 text-teal-700 hover:bg-teal-100 flex items-center justify-center transition-all duration-200" aria-label={t(lang, 'messageDoctor')}><Icon name="chat" size={18} /></button>
+              <button className="w-9 h-9 rounded-full bg-teal-50 text-teal-700 hover:bg-teal-100 flex items-center justify-center transition-all duration-200" aria-label={t(lang, 'callDoctor')}><Icon name="call" size={18} /></button>
             </div>
           </div>
         </section>
 
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <h2 className="text-[17px] font-bold text-slate-900 tracking-tight">Recent activity</h2>
+            <h2 className="text-[17px] font-bold text-slate-900 tracking-tight">{t(lang, 'recentActivity')}</h2>
             <button onClick={() => navTo('progress')} className="inline-flex items-center text-[12px] font-semibold text-slate-500 hover:text-teal-700 transition-all duration-200">
-              See all <Icon name="chevron_right" size={16} />
+              {t(lang, 'seeAll')} <Icon name="chevron_right" size={16} />
             </button>
           </div>
           <div className="space-y-2">
             {[
-              { icon: 'check', iconBg: 'bg-emerald-600 text-white', title: 'Completed knee mobility set', subtitle: '2h ago • 15 mins, minimal stiffness' },
-              { icon: 'medication', iconBg: 'bg-teal-100 text-teal-700', title: 'Afternoon medication logged', subtitle: '4h ago • Gabapentin reminder acknowledged' },
-              { icon: 'edit_note', iconBg: 'bg-cyan-100 text-cyan-700', title: 'Morning pain check-in', subtitle: `Today • Pain score ${data.painScore}/10` },
+              { icon: 'check', iconBg: 'bg-emerald-600 text-white', title: t(lang, 'act1Title'), subtitle: t(lang, 'act1Sub') },
+              { icon: 'medication', iconBg: 'bg-teal-100 text-teal-700', title: t(lang, 'act2Title'), subtitle: t(lang, 'act2Sub') },
+              { icon: 'edit_note', iconBg: 'bg-cyan-100 text-cyan-700', title: t(lang, 'act3Title'), subtitle: t(lang, 'act3Sub', { n: data.painScore }) },
             ].map((item) => (
               <div key={item.title} className="glass-card rounded-2xl p-3.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
@@ -537,12 +576,12 @@ function DashboardPage({ data, navTo }) {
         </section>
       </main>
 
-      <BottomNav active="home" onSelect={navTo} />
+      <BottomNav active="home" onSelect={navTo} lang={lang} />
     </div>
   );
 }
 
-function ProgressPage({ data, navTo, onUpdateData }) {
+function ProgressPage({ data, navTo, onUpdateData, lang = 'en' }) {
   const results = useMemo(() => calcBioLeg(BIOLEG_MODEL, biomarkerValuesToMap(data.biomarkerValues), data.chronoAge, 1.0), [data.biomarkerValues, data.chronoAge]);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [range, setRange] = useState('7d');
@@ -560,11 +599,11 @@ function ProgressPage({ data, navTo, onUpdateData }) {
 
   const painMeta = useMemo(() => {
     const v = Number(painVal);
-    if (v === 0) return { label: 'None', badge: 'bg-secondary-container text-on-secondary-container' };
-    if (v <= 2) return { label: 'Mild', badge: 'bg-secondary-container text-on-secondary-container' };
-    if (v <= 6) return { label: 'Moderate', badge: 'bg-primary-fixed text-on-primary-fixed-variant' };
-    return { label: 'Severe', badge: 'bg-tertiary-fixed text-on-tertiary-fixed-variant' };
-  }, [painVal]);
+    if (v === 0) return { label: t(lang, 'painNone'), badge: 'bg-secondary-container text-on-secondary-container' };
+    if (v <= 2) return { label: t(lang, 'painMild'), badge: 'bg-secondary-container text-on-secondary-container' };
+    if (v <= 6) return { label: t(lang, 'painModerate'), badge: 'bg-primary-fixed text-on-primary-fixed-variant' };
+    return { label: t(lang, 'painSevere'), badge: 'bg-tertiary-fixed text-on-tertiary-fixed-variant' };
+  }, [painVal, lang]);
 
   const chartPoints = data.painHistory || [];
   const width = 320;
@@ -602,13 +641,13 @@ function ProgressPage({ data, navTo, onUpdateData }) {
   };
 
   const handleScan = () => {
-    setScanMessage('Scanner demo: use Upload Report to attach a file on this device.');
+    setScanMessage(t(lang, 'scannerDemo'));
     window.setTimeout(() => setScanMessage(''), 2600);
   };
 
   return (
-    <PageShell title="Progress" onBack={() => navTo('home')} navActive="progress" onSelectNav={navTo}>
-      <MilestoneBadges streak={data.streak} />
+    <PageShell lang={lang} title={t(lang, 'page_progress')} onBack={() => navTo('home')} navActive="progress" onSelectNav={navTo}>
+      <MilestoneBadges streak={data.streak} lang={lang} />
 
       <GlassCard className="p-4 space-y-4">
         <div className="space-y-3 min-[400px]:space-y-0 min-[400px]:flex min-[400px]:items-start min-[400px]:justify-between min-[400px]:gap-3">
@@ -617,34 +656,34 @@ function ProgressPage({ data, navTo, onUpdateData }) {
               <Icon name="timer" size={24} fill={1} />
             </div>
             <div className="min-w-0">
-              <h3 className="font-bold text-lg text-on-surface leading-tight">BioLeg Health Clock</h3>
-              <p className="text-xs text-on-surface-variant">Biological leg age vs chronological age</p>
+              <h3 className="font-bold text-lg text-on-surface leading-tight">{t(lang, 'biolegClock')}</h3>
+              <p className="text-xs text-on-surface-variant">{t(lang, 'bioClockSubtitle')}</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 min-w-0 min-[400px]:flex-col min-[400px]:items-end min-[400px]:shrink-0">
-            <span className="text-2xl font-bold text-primary whitespace-nowrap">{results.bioAge} yrs</span>
+            <span className="text-2xl font-bold text-primary whitespace-nowrap">{results.bioAge} {t(lang, 'yrs')}</span>
             <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full whitespace-nowrap ${results.deltaAge <= 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-tertiary-fixed text-on-tertiary-fixed-variant'}`}>
-              {results.deltaAge > 0 ? `+${results.deltaAge}` : results.deltaAge} yrs vs chronological
+              {results.deltaAge > 0 ? t(lang, 'yrsVsChrono', { n: `+${results.deltaAge}` }) : t(lang, 'yrsVsChrono', { n: results.deltaAge })}
             </span>
           </div>
         </div>
 
         <div className="w-full max-w-[400px] mx-auto">
-          <BioLegClockGauge model={BIOLEG_MODEL} calcResult={results} />
+          <BioLegClockGauge lang={lang} model={BIOLEG_MODEL} calcResult={results} />
         </div>
 
         <div className="grid grid-cols-3 gap-1.5 min-[360px]:gap-2">
           <div className="rounded-xl bg-surface-container-low px-1.5 py-2.5 min-[360px]:px-2.5 text-center min-w-0">
-            <p className="text-[10px] uppercase tracking-wide text-on-surface-variant font-semibold leading-tight">Chronological age</p>
-            <p className="text-headline-md text-on-surface mt-1 whitespace-nowrap">{data.chronoAge} yrs</p>
+            <p className="text-[10px] uppercase tracking-wide text-on-surface-variant font-semibold leading-tight">{t(lang, 'chronoAge')}</p>
+            <p className="text-headline-md text-on-surface mt-1 whitespace-nowrap">{data.chronoAge} {t(lang, 'yrs')}</p>
           </div>
           <div className="rounded-xl bg-surface-container-low px-1.5 py-2.5 min-[360px]:px-2.5 text-center min-w-0">
-            <p className="text-[10px] uppercase tracking-wide text-on-surface-variant font-semibold leading-tight">Biological leg age</p>
-            <p className="text-headline-md text-primary mt-1 whitespace-nowrap">{results.bioAge} yrs</p>
+            <p className="text-[10px] uppercase tracking-wide text-on-surface-variant font-semibold leading-tight">{t(lang, 'bioLegAge')}</p>
+            <p className="text-headline-md text-primary mt-1 whitespace-nowrap">{results.bioAge} {t(lang, 'yrs')}</p>
           </div>
           <div className="rounded-xl bg-surface-container-low px-1.5 py-2.5 min-[360px]:px-2.5 text-center min-w-0">
-            <p className="text-[10px] uppercase tracking-wide text-on-surface-variant font-semibold leading-tight">Age gap</p>
-            <p className={`text-headline-md mt-1 whitespace-nowrap ${results.deltaAge <= 0 ? 'text-secondary' : 'text-tertiary'}`}>{results.deltaAge > 0 ? '+' : ''}{results.deltaAge} yrs</p>
+            <p className="text-[10px] uppercase tracking-wide text-on-surface-variant font-semibold leading-tight">{t(lang, 'ageGap')}</p>
+            <p className={`text-headline-md mt-1 whitespace-nowrap ${results.deltaAge <= 0 ? 'text-secondary' : 'text-tertiary'}`}>{results.deltaAge > 0 ? '+' : ''}{results.deltaAge} {t(lang, 'yrs')}</p>
           </div>
         </div>
 
@@ -652,8 +691,8 @@ function ProgressPage({ data, navTo, onUpdateData }) {
           <Icon name="auto_awesome" size={20} fill={1} className={results.deltaAge <= 0 ? 'text-emerald-600' : 'text-tertiary'} />
           <div className="text-xs leading-relaxed">
             {results.deltaAge <= 0
-              ? "Your biological leg age is on track with your chronological age. Keep following your recovery plan."
-              : `Your biological leg age is ${Math.abs(results.deltaAge).toFixed(1)} years above your chronological age. Consistent rehab can help close this gap.`}
+              ? t(lang, 'clockOk')
+              : t(lang, 'clockGap', { n: Math.abs(results.deltaAge).toFixed(1) })}
           </div>
         </div>
       </GlassCard>
@@ -667,29 +706,29 @@ function ProgressPage({ data, navTo, onUpdateData }) {
           ))}
         </div>
         <span className="text-label-sm text-secondary bg-secondary-container/50 px-2 py-1 rounded-full inline-flex items-center gap-1 whitespace-nowrap">
-          <Icon name="trending_down" size={14} fill={1} /> Improving
+          <Icon name="trending_down" size={14} fill={1} /> {t(lang, 'improving')}
         </span>
       </section>
 
       <section className="grid grid-cols-3 gap-1.5 min-[360px]:gap-2">
-        <StatPill icon="healing" iconClass="bg-tertiary-fixed text-on-tertiary-fixed-variant" value={stats.avgPain} label="Avg pain" />
-        <StatPill icon="accessibility_new" iconClass="bg-primary-fixed text-on-primary-fixed-variant" value={stats.romGain} label="ROM gain" />
-        <StatPill icon="local_fire_department" iconClass="bg-secondary-container text-on-secondary-container" value={`${data.streak}d`} label="Day streak" />
+        <StatPill icon="healing" iconClass="bg-tertiary-fixed text-on-tertiary-fixed-variant" value={stats.avgPain} label={t(lang, 'avgPain')} />
+        <StatPill icon="accessibility_new" iconClass="bg-primary-fixed text-on-primary-fixed-variant" value={stats.romGain} label={t(lang, 'romGain')} />
+        <StatPill icon="local_fire_department" iconClass="bg-secondary-container text-on-secondary-container" value={t(lang, 'streakDays', { n: data.streak })} label={t(lang, 'dayStreak')} />
       </section>
 
       <GlassCard className="p-4">
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 mb-3">
           <div className="min-w-0">
-            <h2 className="text-headline-md text-on-surface">Pain &amp; mobility trend</h2>
-            <p className="text-body-sm text-on-surface-variant mt-0.5">Lower pain paired with steady mobility gains.</p>
+            <h2 className="text-headline-md text-on-surface">{t(lang, 'painMobilityTrend')}</h2>
+            <p className="text-body-sm text-on-surface-variant mt-0.5">{t(lang, 'trendSub')}</p>
           </div>
           <div className="flex items-center gap-3 text-[12px] font-medium text-on-surface-variant shrink-0">
-            <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-tertiary" />Pain</span>
-            <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-secondary" />ROM</span>
+            <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-tertiary" />{t(lang, 'legendPain')}</span>
+            <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-secondary" />{t(lang, 'legendRom')}</span>
           </div>
         </div>
         <div className="rounded-xl bg-surface-container-low/60 p-2">
-          <svg className="w-full h-40" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Pain and range of motion chart">
+          <svg className="w-full h-40" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={t(lang, 'painChartLabel')}>
             <defs>
               <linearGradient id="romFill" x1="0" x2="0" y1="0" y2="1">
                 <stop offset="0%" stopColor="#006b5f" stopOpacity="0.20" />
@@ -711,7 +750,9 @@ function ProgressPage({ data, navTo, onUpdateData }) {
             ))}
           </svg>
           <div className="flex flex-wrap justify-between gap-x-1 px-1 pt-1 text-label-sm text-on-surface-variant">
-            {chartPoints.map((p) => <span key={p.day}>{p.day}</span>)}
+            {chartPoints.map((p) => (
+              <span key={p.day} className="whitespace-nowrap">{`day_${p.day}` && t(lang, `day_${p.day}`) ? t(lang, `day_${p.day}`) : p.day}</span>
+            ))}
           </div>
         </div>
       </GlassCard>
@@ -719,51 +760,54 @@ function ProgressPage({ data, navTo, onUpdateData }) {
       <GlassCard className="p-4 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
           <div className="min-w-0">
-            <h2 className="text-headline-md text-on-surface">Log today's pain</h2>
-            <p className="text-body-sm text-on-surface-variant mt-0.5">Slide to record how you feel right now.</p>
+            <h2 className="text-headline-md text-on-surface">{t(lang, 'logTodaysPain')}</h2>
+            <p className="text-body-sm text-on-surface-variant mt-0.5">{t(lang, 'logPainSub')}</p>
           </div>
           <div className={`px-2.5 py-1 rounded-full text-label-md whitespace-nowrap ${painMeta.badge}`}>{painVal} • {painMeta.label}</div>
         </div>
         <div className="relative pt-1">
           <div className="w-full h-2 rounded-full bg-gradient-to-r from-secondary via-primary-fixed-dim to-error" />
-          <input type="range" min="0" max="10" value={painVal} onChange={(e) => setPainVal(Number(e.target.value))} className="absolute inset-x-0 top-0 w-full h-6 opacity-0 cursor-pointer" aria-label="Pain score" />
+          <input type="range" min="0" max="10" value={painVal} onChange={(e) => setPainVal(Number(e.target.value))} className="absolute inset-x-0 top-0 w-full h-6 opacity-0 cursor-pointer" aria-label={t(lang, 'painScoreLabel')} />
           <div className="pointer-events-none absolute top-[-5px] w-6 h-6 rounded-full bg-surface-container-lowest border-2 border-primary shadow-md flex items-center justify-center text-[10px] font-bold text-on-surface" style={{ left: `calc(${(painVal / 10) * 100}% - 12px)` }}>
             {painVal}
           </div>
         </div>
         <div className="flex justify-between text-label-sm text-on-surface-variant">
-          <span>0 No pain</span><span>5 Moderate</span><span>10 Severe</span>
+          <span>{t(lang, 'painScale0')}</span><span>{t(lang, 'painScale5')}</span><span>{t(lang, 'painScale10')}</span>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-1">
-          <span className={`text-label-sm text-secondary transition-opacity duration-200 ${saved ? 'opacity-100' : 'opacity-0'}`}>Saved to your care log</span>
-          <button onClick={saveCheckin} className="px-4 py-2 rounded-full bg-primary text-on-primary text-label-md active-scale transition-transform whitespace-nowrap">Save check-in</button>
+          <span className={`text-label-sm text-secondary transition-opacity duration-200 ${saved ? 'opacity-100' : 'opacity-0'}`}>{t(lang, 'savedToLog')}</span>
+          <button onClick={saveCheckin} className="px-4 py-2 rounded-full bg-primary text-on-primary text-label-md active-scale transition-transform whitespace-nowrap">{t(lang, 'saveCheckin')}</button>
         </div>
       </GlassCard>
 
       <GlassCard className="p-4 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
           <div className="min-w-0">
-            <h2 className="text-headline-md text-on-surface">Recovery notes</h2>
-            <p className="text-body-sm text-on-surface-variant mt-0.5">Capture what helped or felt difficult today.</p>
+            <h2 className="text-headline-md text-on-surface">{t(lang, 'recoveryNotes')}</h2>
+            <p className="text-body-sm text-on-surface-variant mt-0.5">{t(lang, 'notesSub')}</p>
           </div>
-          <span className="text-label-sm text-on-surface-variant">Private</span>
+          <span className="text-label-sm text-on-surface-variant shrink-0">{t(lang, 'privateNote')}</span>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {['Less stiffness', 'Slept well', 'Warm-up helped', 'Swelling reduced'].map((tag) => (
-            <button key={tag} onClick={() => setNote((n) => (n.includes(tag) ? n : `${n} ${tag}.`))} className={`px-2.5 py-1 rounded-full text-label-sm transition-all duration-200 ${note.includes(tag) ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-low text-on-surface-variant hover:bg-secondary-container hover:text-on-secondary-container'}`}>
-              {tag}
-            </button>
-          ))}
+          {['noteTag1', 'noteTag2', 'noteTag3', 'noteTag4'].map((tagKey) => {
+            const tag = t(lang, tagKey);
+            return (
+              <button key={tagKey} onClick={() => setNote((n) => (n.includes(tag) ? n : `${n} ${tag}.`))} className={`px-2.5 py-1 rounded-full text-label-sm transition-all duration-200 ${note.includes(tag) ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-low text-on-surface-variant hover:bg-secondary-container hover:text-on-secondary-container'}`}>
+                {tag}
+              </button>
+            );
+          })}
         </div>
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="How did your muscles and joints respond today?" rows={3} className="w-full rounded-xl bg-surface-container-low p-3 text-body-md text-on-surface placeholder:text-on-surface-variant/70 outline-none focus:ring-2 focus:ring-primary/20" />
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={t(lang, 'notesPlaceholder')} rows={3} className="w-full rounded-xl bg-surface-container-low p-3 text-body-md text-on-surface placeholder:text-on-surface-variant/70 outline-none focus:ring-2 focus:ring-primary/20" />
       </GlassCard>
 
-      {showUploadModal && <ReportUploadModal isOpen={showUploadModal} onClose={() => setShowUploadModal(false)} onAnalyzeComplete={() => {}} />}
+      {showUploadModal && <ReportUploadModal isOpen={showUploadModal} onClose={() => setShowUploadModal(false)} onAnalyzeComplete={() => {}} lang={lang} />}
     </PageShell>
   );
 }
 
-function CarePlanPage({ data, onUpdateData, navTo }) {
+function CarePlanPage({ data, onUpdateData, navTo, lang = 'en' }) {
   const [filter, setFilter] = useState('all');
 
   const toggleExercise = (id) => {
@@ -777,7 +821,7 @@ function CarePlanPage({ data, onUpdateData, navTo }) {
   const progressPct = Math.round((completedCount / Math.max(data.exerciseTotal, 1)) * 100);
 
   return (
-    <PageShell title="Care Plan" onBack={() => navTo('home')} navActive="care-plan" onSelectNav={navTo}>
+    <PageShell lang={lang} title={t(lang, 'page_care')} onBack={() => navTo('home')} navActive="care-plan" onSelectNav={navTo}>
       <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary via-primary-container to-secondary p-4 text-on-primary shadow-[0_14px_30px_-10px_rgba(0,54,65,0.55)]">
         <div className="absolute -right-6 -top-6 h-32 w-32 rounded-full bg-secondary-fixed/20 blur-2xl pointer-events-none" />
         <div className="absolute -bottom-8 left-1/3 h-28 w-28 rounded-full bg-primary-fixed/15 blur-xl pointer-events-none" />
@@ -785,10 +829,10 @@ function CarePlanPage({ data, onUpdateData, navTo }) {
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-primary-fixed/95 mb-1">
               <Icon name="track_changes" size={16} fill={1} className="text-secondary-fixed" />
-              <span className="text-label-md text-primary-fixed">Today's mobility goal</span>
+              <span className="text-label-md text-primary-fixed">{t(lang, 'todaysMobilityGoal')}</span>
             </div>
-            <h2 className="text-headline-lg-mobile text-on-primary">Keep going</h2>
-            <p className="text-body-sm text-primary-fixed/90 mt-1">You've completed {completedCount} of {data.exerciseTotal} prescribed exercises.</p>
+            <h2 className="text-headline-lg-mobile text-on-primary">{t(lang, 'keepGoing')}</h2>
+            <p className="text-body-sm text-primary-fixed/90 mt-1">{t(lang, 'careCompleted', { done: completedCount, total: data.exerciseTotal })}</p>
           </div>
           <div className="w-12 h-12 rounded-full bg-white/15 backdrop-blur-sm flex items-center justify-center shrink-0">
             <Icon name="fitness_center" size={22} />
@@ -803,15 +847,15 @@ function CarePlanPage({ data, onUpdateData, navTo }) {
       </section>
 
       <section className="grid grid-cols-3 gap-2">
-        <StatPill icon="check_circle" iconClass="bg-secondary-container text-on-secondary-container" value={completedCount} label="Done today" />
-        <StatPill icon="timer" iconClass="bg-primary-fixed text-on-primary-fixed-variant" value="18m" label="Active time" />
-        <StatPill icon="local_fire_department" iconClass="bg-tertiary-fixed text-on-tertiary-fixed-variant" value={data.streak} label="Day streak" />
+        <StatPill icon="check_circle" iconClass="bg-secondary-container text-on-secondary-container" value={completedCount} label={t(lang, 'doneToday')} />
+        <StatPill icon="timer" iconClass="bg-primary-fixed text-on-primary-fixed-variant" value="18m" label={t(lang, 'activeTime')} />
+        <StatPill icon="local_fire_department" iconClass="bg-tertiary-fixed text-on-tertiary-fixed-variant" value={t(lang, 'streakDays', { n: data.streak })} label={t(lang, 'dayStreak')} />
       </section>
 
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <h3 className="text-headline-md text-on-surface">Prescribed routine</h3>
-          <span className="text-label-sm text-secondary bg-secondary-container/40 px-2 py-1 rounded-full">Phase 2 • Week 3</span>
+          <h3 className="text-headline-md text-on-surface">{t(lang, 'prescribedRoutine')}</h3>
+          <span className="text-label-sm text-secondary bg-secondary-container/40 px-2 py-1 rounded-full whitespace-nowrap shrink-0">{t(lang, 'phaseWeek')}</span>
         </div>
         <div className="relative -mx-1 px-1">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -819,7 +863,7 @@ function CarePlanPage({ data, onUpdateData, navTo }) {
               const active = filter === cat;
               return (
                 <button key={cat} onClick={() => setFilter(cat)} className={`shrink-0 rounded-full px-4 py-2 text-label-md whitespace-nowrap transition-all duration-200 ${active ? 'bg-primary text-on-primary shadow-sm' : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface'}`}>
-                  {cat === 'all' ? 'All' : categoryLabels[cat]}
+                  {t(lang, `cat_${cat}`)}
                 </button>
               );
             })}
@@ -832,6 +876,9 @@ function CarePlanPage({ data, onUpdateData, navTo }) {
         {filtered.map((ex) => {
           const style = categoryColors[ex.category];
           const isDone = ex.completed;
+          const exKey = ex.id === 'e1' || ex.id === 'e2' || ex.id === 'e3' || ex.id === 'e4' ? ex.id : null;
+          const exTitle = t(lang, `${exKey}_title`);
+          const exTip = t(lang, `${exKey}_tip`);
           return (
             <article key={ex.id} className="glass-card rounded-2xl p-4 space-y-3">
               <div className="flex items-start gap-3">
@@ -843,30 +890,34 @@ function CarePlanPage({ data, onUpdateData, navTo }) {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <span className={`inline-block rounded-full px-2 py-0.5 text-label-sm ${style.bg} ${style.text}`}>{categoryLabels[ex.category]}</span>
-                      <h4 className="mt-1.5 text-label-lg text-on-surface leading-snug">{ex.title}</h4>
+                      <span className={`inline-block rounded-full px-2 py-0.5 text-label-sm ${style.bg} ${style.text}`}>{t(lang, `cat_${ex.category}`)}</span>
+                      <h4 className="mt-1.5 text-label-lg text-on-surface leading-snug">{exTitle}</h4>
                     </div>
-                    <button className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all duration-200 active:scale-95 ${isDone ? 'bg-secondary text-on-secondary shadow-sm' : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-container'}`} onClick={() => toggleExercise(ex.id)} aria-label={isDone ? `Mark ${ex.title} incomplete` : `Mark ${ex.title} complete`} aria-pressed={isDone}>
+                    <button className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all duration-200 active:scale-95 ${isDone ? 'bg-secondary text-on-secondary shadow-sm' : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-container'}`} onClick={() => toggleExercise(ex.id)} aria-label={isDone ? t(lang, 'markIncomplete', { title: exTitle }) : t(lang, 'markComplete', { title: exTitle })} aria-pressed={isDone}>
                       <Icon name={isDone ? 'check' : 'radio_button_unchecked'} size={18} fill={isDone ? 1 : 0} />
                     </button>
                   </div>
-                  <p className="text-body-sm text-on-surface-variant mt-1">{ex.sets} sets • {ex.reps ? `${ex.reps} reps • ` : ''}{ex.hold} hold</p>
+                  <p className="text-body-sm text-on-surface-variant mt-1">
+                    {ex.reps
+                      ? t(lang, 'setsHold', { sets: ex.sets, reps: t(lang, 'repsPart', { n: ex.reps }), hold: ex.hold })
+                      : t(lang, 'setsHoldNoReps', { sets: ex.sets, hold: ex.hold })}
+                  </p>
                 </div>
               </div>
               <div className="flex items-center justify-between gap-3 pt-1 flex-wrap">
-                <div className="flex items-center gap-1.5 rounded-full bg-tertiary-fixed/40 px-2.5 py-1 text-on-tertiary-fixed-variant min-w-0">
-                  <Icon name="info" size={14} />
-                  <span className="text-label-sm truncate">{ex.tip}</span>
+                <div className="flex items-center gap-1.5 rounded-full bg-tertiary-fixed/40 px-2.5 py-1 text-on-tertiary-fixed-variant min-w-0 max-w-full">
+                  <Icon name="info" size={14} className="shrink-0" />
+                  <span className="text-label-sm leading-tight">{exTip}</span>
                 </div>
-                <span className={`text-label-sm px-2 py-1 rounded-full ${isDone ? 'text-secondary bg-secondary-container/40' : 'text-on-surface-variant bg-surface-container-low'}`}>{isDone ? 'Completed' : 'Pending'}</span>
+                <span className={`text-label-sm px-2 py-1 rounded-full whitespace-nowrap ${isDone ? 'text-secondary bg-secondary-container/40' : 'text-on-surface-variant bg-surface-container-low'}`}>{isDone ? t(lang, 'completed') : t(lang, 'pending')}</span>
               </div>
             </article>
           );
         })}
         {filtered.length === 0 && (
           <div className="glass-card rounded-2xl p-6 text-center">
-            <p className="text-label-lg text-on-surface">No exercises in this category</p>
-            <p className="text-body-sm text-on-surface-variant mt-1">Try another filter to see your routine.</p>
+            <p className="text-label-lg text-on-surface">{t(lang, 'noExercises')}</p>
+            <p className="text-body-sm text-on-surface-variant mt-1">{t(lang, 'noExercisesSub')}</p>
           </div>
         )}
       </section>
@@ -874,7 +925,7 @@ function CarePlanPage({ data, onUpdateData, navTo }) {
   );
 }
 
-function MedsPage({ data, onUpdateData, navTo }) {
+function MedsPage({ data, onUpdateData, navTo, lang = 'en' }) {
   const [showAddModal, setShowAddModal] = useState(false);
   const [newMed, setNewMed] = useState({ name: '', dose: '', time: '', qty: '' });
 
@@ -898,8 +949,8 @@ function MedsPage({ data, onUpdateData, navTo }) {
     const med = {
       id: `manual-${Date.now()}`,
       name: newMed.name.trim(),
-      dose: newMed.dose.trim() || 'As prescribed',
-      time: newMed.time.trim() || 'As scheduled',
+      dose: newMed.dose.trim() || t(lang, 'asPrescribed'),
+      time: newMed.time.trim() || t(lang, 'asScheduled'),
       qty: newMed.qty ? Number(newMed.qty) : null,
       taken: false,
       type: 'Oral',
@@ -925,7 +976,7 @@ function MedsPage({ data, onUpdateData, navTo }) {
     return (
       <div key={med.id} className="glass-card rounded-2xl p-3.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <button className={`w-9 h-9 rounded-full flex items-center justify-center transition-all duration-200 active:scale-95 shrink-0 ${isTaken ? 'bg-secondary text-on-secondary' : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-container'}`} onClick={() => toggleMed(med.id)} aria-label={isTaken ? `Mark ${med.name} as not taken` : `Mark ${med.name} as taken`} aria-pressed={isTaken}>
+          <button className={`w-9 h-9 rounded-full flex items-center justify-center transition-all duration-200 active:scale-95 shrink-0 ${isTaken ? 'bg-secondary text-on-secondary' : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-container'}`} onClick={() => toggleMed(med.id)} aria-label={isTaken ? t(lang, 'markNotTaken', { name: med.name }) : t(lang, 'markTaken', { name: med.name })} aria-pressed={isTaken}>
             <Icon name={isTaken ? 'check' : 'radio_button_unchecked'} size={18} fill={isTaken ? 1 : 0} />
           </button>
           <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${med.type === 'Topical' ? 'bg-secondary-container text-on-secondary-container' : 'bg-primary-fixed text-on-primary-fixed'}`}>
@@ -934,14 +985,14 @@ function MedsPage({ data, onUpdateData, navTo }) {
           <div className="min-w-0">
             <p className={`text-label-lg truncate ${isTaken ? 'text-on-surface-variant line-through decoration-outline-variant' : 'text-on-surface'}`}>{med.name}</p>
             <p className="text-body-sm text-on-surface-variant truncate">
-              {med.dose}{med.qty ? ` • Qty ${med.qty}` : ''} • {med.time}
+              {med.dose}{med.qty ? t(lang, 'qtyPart', { n: med.qty }) : ''} • {med.time}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <span className={`px-2.5 py-1 rounded-full text-label-sm ${isTaken ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-high text-on-surface-variant'}`}>{isTaken ? 'Taken' : 'Due'}</span>
+          <span className={`px-2.5 py-1 rounded-full text-label-sm whitespace-nowrap ${isTaken ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-high text-on-surface-variant'}`}>{isTaken ? t(lang, 'taken') : t(lang, 'due')}</span>
           {allowRemove && (
-            <button onClick={() => removeManualMed(med.id)} className="w-8 h-8 rounded-full bg-surface-container-low text-on-surface-variant hover:text-tertiary flex items-center justify-center" aria-label={`Remove ${med.name}`}>
+            <button onClick={() => removeManualMed(med.id)} className="w-8 h-8 rounded-full bg-surface-container-low text-on-surface-variant hover:text-tertiary flex items-center justify-center" aria-label={t(lang, 'removeMed', { name: med.name })}>
               <Icon name="close" size={16} />
             </button>
           )}
@@ -951,17 +1002,17 @@ function MedsPage({ data, onUpdateData, navTo }) {
   };
 
   return (
-    <PageShell title="Meds" onBack={() => navTo('home')} navActive="meds" onSelectNav={navTo}>
+    <PageShell lang={lang} title={t(lang, 'page_meds')} onBack={() => navTo('home')} navActive="meds" onSelectNav={navTo}>
       <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary via-primary-container to-secondary text-on-primary p-4 shadow-[0_14px_30px_-10px_rgba(0,54,65,0.55)]">
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-1.5 opacity-90">
               <Icon name="verified" size={18} fill={1} />
-              <span className="text-label-md uppercase tracking-wider">Adherence</span>
+              <span className="text-label-md uppercase tracking-wider">{t(lang, 'adherence')}</span>
             </div>
             <div className="flex items-baseline gap-2 mt-2">
               <span className="text-headline-xl">{adherence}%</span>
-              <span className="text-body-sm opacity-90">{adherence >= 90 ? 'Great consistency' : 'Keep building the habit'}</span>
+              <span className="text-body-sm opacity-90">{adherence >= 90 ? t(lang, 'greatConsistency') : t(lang, 'keepBuildingHabit')}</span>
             </div>
           </div>
           <div className="w-11 h-11 rounded-full bg-on-primary/15 backdrop-blur-md flex items-center justify-center shrink-0">
@@ -973,8 +1024,8 @@ function MedsPage({ data, onUpdateData, navTo }) {
             <div className="h-full rounded-full bg-secondary-fixed transition-all duration-500" style={{ width: `${adherence}%` }} />
           </div>
           <div className="flex items-center justify-between text-label-sm opacity-85 mt-1.5">
-            <span>{medsTakenCount} of {allMeds.length} doses taken</span>
-            <span>Goal 90%</span>
+            <span>{t(lang, 'dosesTaken', { done: medsTakenCount, total: allMeds.length })}</span>
+            <span>{t(lang, 'goal90')}</span>
           </div>
         </div>
       </section>
@@ -982,48 +1033,48 @@ function MedsPage({ data, onUpdateData, navTo }) {
       <section className="glass-card rounded-2xl p-4 space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-label-sm text-primary uppercase tracking-wider">Treatment package</p>
-            <h2 className="text-headline-md text-on-surface mt-1">Your prescribed package</h2>
-            <p className="text-body-sm text-on-surface-variant mt-0.5">Medicines shown below are based on the selected OPTM out-station package (rate card 2026).</p>
+            <p className="text-label-sm text-primary uppercase tracking-wider">{t(lang, 'treatmentPackage')}</p>
+            <h2 className="text-headline-md text-on-surface mt-1">{t(lang, 'yourPackage')}</h2>
+            <p className="text-body-sm text-on-surface-variant mt-0.5">{t(lang, 'packageDesc')}</p>
           </div>
           <div className="w-10 h-10 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center shrink-0">
             <Icon name="inventory_2" size={20} fill={1} />
           </div>
         </div>
         <label className="block">
-          <span className="text-label-md text-on-surface-variant">Selected package</span>
+          <span className="text-label-md text-on-surface-variant">{t(lang, 'selectedPackage')}</span>
           <select value={pkgId} onChange={(e) => changePackage(e.target.value)} className="mt-1 w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20">
             {Object.entries(TREATMENT_PACKAGES).map(([id, p]) => (
-              <option key={id} value={id}>{p.label}</option>
+              <option key={id} value={id}>{pkgLabel(lang, p)}</option>
             ))}
           </select>
         </label>
         <div className="flex flex-wrap gap-2">
           <span className="px-2.5 py-1 rounded-full bg-surface-container-low text-on-surface-variant text-label-sm">{pkg.grade}</span>
-          <span className="px-2.5 py-1 rounded-full bg-surface-container-low text-on-surface-variant text-label-sm">{pkg.limbs}</span>
-          <span className="px-2.5 py-1 rounded-full bg-secondary-container/50 text-on-secondary-container text-label-sm">{pkg.duration}</span>
+          <span className="px-2.5 py-1 rounded-full bg-surface-container-low text-on-surface-variant text-label-sm">{pkgLimbsLabel(lang, pkg)}</span>
+          <span className="px-2.5 py-1 rounded-full bg-secondary-container/50 text-on-secondary-container text-label-sm">{pkgDurationLabel(lang, pkg)}</span>
         </div>
       </section>
 
       <section className="grid grid-cols-3 gap-2">
-        <StatPill icon="medication" iconClass="bg-primary-fixed text-on-primary-fixed" value={allMeds.length} label="Active meds" />
-        <StatPill icon="inventory" iconClass="bg-secondary-container text-on-secondary-container" value={packageMeds.length} label="In package" />
-        <StatPill icon="schedule" iconClass="bg-surface-container-high text-on-surface" value={dueCount} label="Due today" />
+        <StatPill icon="medication" iconClass="bg-primary-fixed text-on-primary-fixed" value={allMeds.length} label={t(lang, 'activeMeds')} />
+        <StatPill icon="inventory" iconClass="bg-secondary-container text-on-secondary-container" value={packageMeds.length} label={t(lang, 'inPackage')} />
+        <StatPill icon="schedule" iconClass="bg-surface-container-high text-on-surface" value={dueCount} label={t(lang, 'dueToday')} />
       </section>
 
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-headline-md text-on-surface">Package medicines</h2>
-            <p className="text-body-sm text-on-surface-variant mt-0.5">Supplied as per your selected treatment protocol.</p>
+            <h2 className="text-headline-md text-on-surface">{t(lang, 'packageMedicines')}</h2>
+            <p className="text-body-sm text-on-surface-variant mt-0.5">{t(lang, 'packageMedicinesSub')}</p>
           </div>
         </div>
         <div className="space-y-2">
           {packageMeds.map((med) => renderMedRow(med, false))}
           {packageMeds.length === 0 && (
             <div className="glass-card rounded-2xl p-4 text-center">
-              <p className="text-label-lg text-on-surface">No package medicines</p>
-              <p className="text-body-sm text-on-surface-variant mt-1">Select a package to see prescribed medicines.</p>
+              <p className="text-label-lg text-on-surface">{t(lang, 'noPackageMeds')}</p>
+              <p className="text-body-sm text-on-surface-variant mt-1">{t(lang, 'noPackageMedsSub')}</p>
             </div>
           )}
         </div>
@@ -1032,20 +1083,20 @@ function MedsPage({ data, onUpdateData, navTo }) {
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-headline-md text-on-surface">Additional medicines</h2>
-            <p className="text-body-sm text-on-surface-variant mt-0.5">Add any extra medicines not included in the package.</p>
+            <h2 className="text-headline-md text-on-surface">{t(lang, 'additionalMedicines')}</h2>
+            <p className="text-body-sm text-on-surface-variant mt-0.5">{t(lang, 'additionalSub')}</p>
           </div>
           <button onClick={() => setShowAddModal(true)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-primary text-on-primary text-label-md shadow-sm active-scale transition-transform">
             <Icon name="add" size={16} />
-            <span>Add</span>
+            <span>{t(lang, 'addBtn')}</span>
           </button>
         </div>
         <div className="space-y-2">
           {manualMeds.map((med) => renderMedRow(med, true))}
           {manualMeds.length === 0 && (
             <div className="glass-card rounded-2xl p-4 text-center border border-dashed border-outline-variant/40">
-              <p className="text-label-lg text-on-surface">No additional medicines</p>
-              <p className="text-body-sm text-on-surface-variant mt-1">Tap “Add” to include any extra medicine manually.</p>
+              <p className="text-label-lg text-on-surface">{t(lang, 'noAdditional')}</p>
+              <p className="text-body-sm text-on-surface-variant mt-1">{t(lang, 'noAdditionalSub')}</p>
             </div>
           )}
         </div>
@@ -1057,8 +1108,8 @@ function MedsPage({ data, onUpdateData, navTo }) {
             <Icon name="info" size={20} />
           </div>
           <div>
-            <p className="text-label-lg text-on-surface">Medication reminder</p>
-            <p className="text-body-sm text-on-surface-variant mt-1 leading-relaxed">Package medicines follow the OPTM out-station rate card (2026). Phyto Crystal is optional and can be added manually if prescribed. Follow your clinician's instructions.</p>
+            <p className="text-label-lg text-on-surface">{t(lang, 'medReminderTitle')}</p>
+            <p className="text-body-sm text-on-surface-variant mt-1 leading-relaxed">{t(lang, 'medReminderBody')}</p>
           </div>
         </div>
       </section>
@@ -1068,33 +1119,33 @@ function MedsPage({ data, onUpdateData, navTo }) {
           <div className="w-full max-w-md rounded-2xl bg-surface-container-lowest p-4 shadow-2xl border border-outline-variant/20 mb-20 sm:mb-0">
             <div className="flex items-center justify-between gap-3 mb-3">
               <div>
-                <h3 className="text-headline-md text-on-surface">Add medicine</h3>
-                <p className="text-body-sm text-on-surface-variant">Add an extra medicine (not in package).</p>
+                <h3 className="text-headline-md text-on-surface">{t(lang, 'addMedicine')}</h3>
+                <p className="text-body-sm text-on-surface-variant">{t(lang, 'addMedicineSub')}</p>
               </div>
-              <button className="w-9 h-9 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center hover:bg-surface-container-high" onClick={() => setShowAddModal(false)} aria-label="Close">
+              <button className="w-9 h-9 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center hover:bg-surface-container-high" onClick={() => setShowAddModal(false)} aria-label={t(lang, 'close')}>
                 <Icon name="close" size={18} />
               </button>
             </div>
             <form onSubmit={addMedication} className="space-y-3">
               <label className="block">
-                <span className="text-label-md text-on-surface-variant">Medicine name</span>
+                <span className="text-label-md text-on-surface-variant">{t(lang, 'medicineName')}</span>
                 <input value={newMed.name} onChange={(e) => setNewMed({ ...newMed, name: e.target.value })} className="mt-1 w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20" placeholder="e.g. Phyto Crystal" required />
               </label>
               <div className="grid grid-cols-2 gap-2">
                 <label className="block">
-                  <span className="text-label-md text-on-surface-variant">Dosage / instruction</span>
-                  <input value={newMed.dose} onChange={(e) => setNewMed({ ...newMed, dose: e.target.value })} className="mt-1 w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20" placeholder="As prescribed" />
+                  <span className="text-label-md text-on-surface-variant">{t(lang, 'dosageInstruction')}</span>
+                  <input value={newMed.dose} onChange={(e) => setNewMed({ ...newMed, dose: e.target.value })} className="mt-1 w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20" placeholder={t(lang, 'asPrescribed')} />
                 </label>
                 <label className="block">
-                  <span className="text-label-md text-on-surface-variant">Qty (optional)</span>
+                  <span className="text-label-md text-on-surface-variant">{t(lang, 'qtyOptional')}</span>
                   <input value={newMed.qty} onChange={(e) => setNewMed({ ...newMed, qty: e.target.value })} className="mt-1 w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20" placeholder="1" inputMode="numeric" />
                 </label>
               </div>
               <label className="block">
-                <span className="text-label-md text-on-surface-variant">Time</span>
+                <span className="text-label-md text-on-surface-variant">{t(lang, 'timeLabel')}</span>
                 <input value={newMed.time} onChange={(e) => setNewMed({ ...newMed, time: e.target.value })} className="mt-1 w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20" placeholder="8:00 AM" />
               </label>
-              <button className="w-full py-3 rounded-full bg-primary text-on-primary text-label-lg shadow-sm active-scale transition-transform" type="submit">Save medicine</button>
+              <button className="w-full py-3 rounded-full bg-primary text-on-primary text-label-lg shadow-sm active-scale transition-transform" type="submit">{t(lang, 'saveMedicine')}</button>
             </form>
           </div>
         </div>
@@ -1104,8 +1155,8 @@ function MedsPage({ data, onUpdateData, navTo }) {
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-headline-md text-on-surface">How to apply your medicine</h2>
-            <p className="text-body-sm text-on-surface-variant mt-0.5">Short videos to help you apply treatments correctly.</p>
+            <h2 className="text-headline-md text-on-surface">{t(lang, 'howToApply')}</h2>
+            <p className="text-body-sm text-on-surface-variant mt-0.5">{t(lang, 'howToApplySub')}</p>
           </div>
           <div className="w-10 h-10 rounded-full bg-secondary-container flex items-center justify-center text-on-secondary-container shrink-0">
             <Icon name="play_circle" size={20} fill={1} />
@@ -1115,13 +1166,13 @@ function MedsPage({ data, onUpdateData, navTo }) {
           {[
             {
               id: 'knee-relief',
-              title: 'Knee Joint Relief Massage',
+              title: t(lang, 'vid1Title'),
               src: '/videos/knee-relief.mp4',
               thumbnail: 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=400&q=70&auto=format&fit=crop',
             },
             {
               id: 'leg-massage',
-              title: 'Leg Massage Technique',
+              title: t(lang, 'vid2Title'),
               src: '/videos/leg-massage.mp4',
               thumbnail: 'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?w=400&q=70&auto=format&fit=crop',
             },
@@ -1153,7 +1204,7 @@ function MedsPage({ data, onUpdateData, navTo }) {
               </div>
               <div className="p-3">
                 <p className="text-label-lg text-on-surface font-medium">{video.title}</p>
-                <p className="text-body-sm text-on-surface-variant mt-1">Tap to play / pause</p>
+                <p className="text-body-sm text-on-surface-variant mt-1">{t(lang, 'tapPlayPause')}</p>
               </div>
             </div>
           ))}
@@ -1161,7 +1212,7 @@ function MedsPage({ data, onUpdateData, navTo }) {
         <div className="rounded-xl bg-secondary-container/50 p-3 border border-secondary-container/30">
           <div className="flex items-center gap-2">
             <Icon name="info" size={16} fill={1} className="text-on-secondary-container" />
-            <span className="text-[11px] text-on-secondary-container">Videos are stored locally on your device and play offline.</span>
+            <span className="text-[11px] text-on-secondary-container">{t(lang, 'videosOffline')}</span>
           </div>
         </div>
       </section>
@@ -1169,51 +1220,59 @@ function MedsPage({ data, onUpdateData, navTo }) {
   );
 }
 
-function ProfilePage({ data, navTo }) {
+function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang }) {
   const bio = useMemo(() => calcBioLeg(BIOLEG_MODEL, biomarkerValuesToMap(data.biomarkerValues), data.chronoAge, 1.0), [data.biomarkerValues, data.chronoAge]);
 
   return (
-    <PageShell title="Profile" onBack={() => navTo('home')} navActive="profile" onSelectNav={navTo}>
+    <PageShell lang={lang} title={t(lang, 'page_profile')} onBack={() => navTo('home')} navActive="profile" onSelectNav={navTo}>
       <section className="glass-card rounded-2xl p-5 flex flex-col items-center text-center">
         <div className="w-24 h-24 rounded-full overflow-hidden ring-4 ring-white shadow-md bg-surface-container">
-          <img className="w-full h-full object-cover" src="https://images.unsplash.com/photo-1544025162-d76694265947?w=200&q=70&auto=format&fit=crop" alt="Patient profile" />
+          <img className="w-full h-full object-cover" src="https://images.unsplash.com/photo-1544025162-d76694265947?w=200&q=70&auto=format&fit=crop" alt={t(lang, 'page_profile')} />
         </div>
         <h2 className="mt-3 text-headline-md text-on-surface">{data.patientName}</h2>
-        <p className="text-body-sm text-on-surface-variant mt-0.5">Patient • OPTM Health Care</p>
-        <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container/50 text-on-secondary-container">
-          <Icon name="verified" size={14} fill={1} />
-          <span className="text-label-sm">Active recovery plan</span>
+        <p className="text-body-sm text-on-surface-variant mt-0.5">{t(lang, 'patientRole')}</p>
+        <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container/50 text-on-secondary-container max-w-full">
+          <Icon name="verified" size={14} fill={1} className="shrink-0" />
+          <span className="text-label-sm whitespace-nowrap overflow-hidden text-ellipsis">{t(lang, 'activePlan')}</span>
         </div>
       </section>
 
       <section className="glass-card rounded-2xl p-4 space-y-3">
         {[
-          { icon: 'badge', label: 'Patient ID', value: data.patientId },
-          { icon: 'calendar_today', label: 'Chronological age', value: `${data.chronoAge} years` },
-          { icon: 'timer', label: 'Biological leg age', value: `${bio.bioAge} years` },
-          { icon: 'local_fire_department', label: 'Recovery day', value: `Day ${data.recoveryDay}` },
-          { icon: 'monitoring', label: 'Current pain score', value: `${data.painScore}/10` },
-          { icon: 'local_fire_department', label: 'Day streak', value: `${data.streak} days` },
-          { icon: 'description', label: 'Data stored', value: 'Local device' },
+          { icon: 'badge', label: t(lang, 'patientId'), value: data.patientId },
+          { icon: 'calendar_today', label: t(lang, 'chronoAge'), value: t(lang, 'chronoAgeYears', { n: data.chronoAge }) },
+          { icon: 'timer', label: t(lang, 'bioLegAge'), value: t(lang, 'bioAgeYears', { n: bio.bioAge }) },
+          { icon: 'local_fire_department', label: t(lang, 'recoveryDay'), value: t(lang, 'dayN', { n: data.recoveryDay }) },
+          { icon: 'monitoring', label: t(lang, 'currentPain'), value: `${data.painScore}/10` },
+          { icon: 'local_fire_department', label: t(lang, 'dayStreak'), value: t(lang, 'dayStreakDays', { n: data.streak }) },
+          { icon: 'description', label: t(lang, 'dataStored'), value: t(lang, 'dataStoredLocal') },
         ].map((row) => (
           <div key={row.label} className="flex items-center justify-between gap-3 py-1">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-9 h-9 rounded-full bg-surface-container-low flex items-center justify-center text-primary shrink-0">
                 <Icon name={row.icon} size={18} fill={1} />
               </div>
-              <span className="text-label-lg text-on-surface truncate">{row.label}</span>
+              <span className="text-label-lg text-on-surface leading-tight">{row.label}</span>
             </div>
-            <span className="text-body-sm text-on-surface-variant text-right">{row.value}</span>
+            <span className="text-body-sm text-on-surface-variant text-right shrink-0">{row.value}</span>
           </div>
         ))}
       </section>
 
+      <section className="glass-card rounded-2xl p-4 space-y-1">
+        <h3 className="text-headline-md text-on-surface">{t(lang, 'languageSettings')}</h3>
+        <p className="text-body-sm text-on-surface-variant">{t(lang, 'languageSub')}</p>
+        <div className="pt-2">
+          {onChangeLang ? <LanguageSwitcher lang={lang} onChange={onChangeLang} labelKey="languageSettings" /> : null}
+        </div>
+      </section>
+
       <section className="glass-card rounded-2xl p-4 space-y-3">
-        <h3 className="text-headline-md text-on-surface">Your data</h3>
-        <p className="text-body-sm text-on-surface-variant mt-1">Everything is saved automatically to your device. Export a backup or reset your data anytime.</p>
+        <h3 className="text-headline-md text-on-surface">{t(lang, 'yourData')}</h3>
+        <p className="text-body-sm text-on-surface-variant mt-1">{t(lang, 'yourDataSub')}</p>
         <div className="grid grid-cols-2 gap-2">
           <button onClick={() => exportPatientData(data)} className="py-2.5 rounded-xl bg-surface-container-low text-on-surface text-label-md border border-outline-variant/30 hover:bg-surface-container-low/80 transition-all duration-200">
-            Export backup
+            {t(lang, 'exportBackup')}
           </button>
         </div>
         <input type="file" accept=".json" className="hidden" id="import-file" onChange={(e) => {
@@ -1223,17 +1282,17 @@ function ProfilePage({ data, navTo }) {
             onUpdateData?.(parsed);
           });
         }} />
-        <label htmlFor="import-file" className="inline-flex items-center gap-1.5 py-2.5 rounded-xl bg-primary text-on-primary text-label-xs font-medium hover:bg-primary/90 transition-all duration-200 active:scale-[0.98]">
-          <Icon name="upload" size={14} /> Import backup
+        <label htmlFor="import-file" className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary text-on-primary text-label-md font-medium hover:bg-primary/90 transition-all duration-200 active:scale-[0.98]">
+          <Icon name="upload" size={14} /> {t(lang, 'importBackup')}
         </label>
-        <button onClick={() => { if (window.confirm('Reset all data? This cannot be undone.')) { clearPatientData(); window.location.reload(); } }} className="py-2.5 rounded-xl bg-tertiary-fixed text-on-tertiary-fixed-variant text-label-xs font-medium hover:bg-tertiary-fixed-dim transition-all duration-200 active:scale-[0.98]">
-          <Icon name="delete" size={14} /> Reset data
+        <button onClick={() => { if (window.confirm(t(lang, 'resetConfirm'))) { clearPatientData(); window.location.reload(); } }} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-tertiary-fixed text-on-tertiary-fixed-variant text-label-md font-medium hover:bg-tertiary-fixed-dim transition-all duration-200 active:scale-[0.98]">
+          <Icon name="delete" size={14} /> {t(lang, 'resetData')}
         </button>
       </section>
 
       <section className="glass-card rounded-2xl p-4">
-        <h3 className="text-headline-md text-on-surface">Care team</h3>
-        <p className="text-body-sm text-on-surface-variant mt-1">Your plan is monitored by your OPTM orthopedic rehabilitation team. For urgent concerns, contact your clinic directly.</p>
+        <h3 className="text-headline-md text-on-surface">{t(lang, 'careTeam')}</h3>
+        <p className="text-body-sm text-on-surface-variant mt-1">{t(lang, 'careTeamBody')}</p>
       </section>
     </PageShell>
   );
@@ -1243,11 +1302,13 @@ export default function App() {
   const [data, setData] = useState(defaultData);
   const [page, setPage] = useState('welcome');
   const [hydrated, setHydrated] = useState(false);
+  const [lang, setLang] = useState('en');
 
   // Load persisted data from local device on mount
   useEffect(() => {
     const saved = loadPatientData(defaultData);
     setData(saved);
+    setLang(loadLanguage());
     setHydrated(true);
   }, []);
 
@@ -1276,6 +1337,12 @@ export default function App() {
     savePatientData(data);
   }, [data, hydrated]);
 
+  const onChangeLang = useCallback((next) => {
+    setLang(next);
+    saveLanguage(next);
+    try { document.documentElement.lang = next === 'hi' ? 'hi' : next === 'bn' ? 'bn' : 'en'; } catch { /* ignore */ }
+  }, []);
+
   const navTo = useCallback((p) => {
     setPage(p);
     try {
@@ -1292,7 +1359,7 @@ export default function App() {
           <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center text-on-primary animate-pulse">
             <Icon name="healing" size={20} fill={1} />
           </div>
-          <p className="text-label-md text-on-surface-variant">Loading your care plan…</p>
+          <p className="text-label-md text-on-surface-variant">{t(lang, 'loading')}</p>
         </div>
       </div>
     );
@@ -1300,12 +1367,12 @@ export default function App() {
 
   return (
     <div className="bg-surface text-on-surface min-h-screen antialiased selection:bg-secondary-container selection:text-on-secondary-container">
-      {page === 'welcome' && <WelcomePage onGetStarted={() => navTo('home')} />}
-      {page === 'home' && <DashboardPage data={data} navTo={navTo} />}
-      {page === 'progress' && <ProgressPage data={data} navTo={navTo} onUpdateData={onUpdateData} />}
-      {page === 'care-plan' && <CarePlanPage data={data} onUpdateData={onUpdateData} navTo={navTo} />}
-      {page === 'meds' && <MedsPage data={data} onUpdateData={onUpdateData} navTo={navTo} />}
-      {page === 'profile' && <ProfilePage data={data} navTo={navTo} />}
+      {page === 'welcome' && <WelcomePage lang={lang} onChangeLang={onChangeLang} onGetStarted={() => navTo('home')} />}
+      {page === 'home' && <DashboardPage data={data} navTo={navTo} lang={lang} />}
+      {page === 'progress' && <ProgressPage data={data} navTo={navTo} onUpdateData={onUpdateData} lang={lang} />}
+      {page === 'care-plan' && <CarePlanPage data={data} onUpdateData={onUpdateData} navTo={navTo} lang={lang} />}
+      {page === 'meds' && <MedsPage data={data} onUpdateData={onUpdateData} navTo={navTo} lang={lang} />}
+      {page === 'profile' && <ProfilePage data={data} navTo={navTo} onUpdateData={onUpdateData} lang={lang} onChangeLang={onChangeLang} />}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react';
 import { Info, X, CheckCircle2, AlertTriangle, Sparkles, BookOpen, Clock, Activity } from 'lucide-react';
 import { getBiomarkerClinicalInfo } from './clinicalData';
+import { t } from '../i18n';
 
 interface BiomarkerInfoModalProps {
   isOpen: boolean;
@@ -10,6 +11,7 @@ interface BiomarkerInfoModalProps {
   domainName?: string;
   currentValue?: number;
   absZ?: number;
+  lang?: string;
 }
 
 export function BiomarkerInfoModal({
@@ -20,6 +22,7 @@ export function BiomarkerInfoModal({
   domainName,
   currentValue,
   absZ,
+  lang = 'en',
 }: BiomarkerInfoModalProps) {
   if (!isOpen) return null;
 
@@ -59,14 +62,14 @@ export function BiomarkerInfoModal({
       onClick={handleBackdropClick}
       role="dialog"
       aria-modal="true"
-      aria-label={`Biomarker details: ${info.title}`}
+      aria-label={`${t(lang, 'biomarkerDetails')}: ${info.title}`}
     >
       <div className="glass-card-modal" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
           className="glass-close-btn"
           onClick={handleClose}
-          aria-label="Close biomarker details"
+          aria-label={t(lang, 'closeBiomarkerDetails')}
         >
           <X size={18} strokeWidth={2.5} />
         </button>
@@ -94,12 +97,12 @@ export function BiomarkerInfoModal({
         {currentValue !== undefined && currentValue !== null && (
           <div className="flex items-center justify-between gap-3 mb-4 p-3 rounded-2xl bg-[#faf8ff]/60 border border-white/70">
             <div>
-              <div className="text-[10px] font-semibold text-on-surface-variant uppercase tracking-wider">Current Value</div>
+              <div className="text-[10px] font-semibold text-on-surface-variant uppercase tracking-wider">{t(lang, 'currentValue')}</div>
               <div className="text-xl font-black text-on-surface font-mono">{currentValue} {info.unit}</div>
             </div>
             <div className="h-5 w-0.5 bg-[#c0c8cb]/40 self-stretch" />
             <div className="text-right">
-              <div className="text-[10px] font-semibold text-on-surface-variant uppercase tracking-wider">Reference Range</div>
+              <div className="text-[10px] font-semibold text-on-surface-variant uppercase tracking-wider">{t(lang, 'referenceRange')}</div>
               <div className="text-sm font-mono font-bold text-on-surface">{info.refRange}</div>
             </div>
           </div>
@@ -109,7 +112,7 @@ export function BiomarkerInfoModal({
         <div className="p-4 rounded-2xl mb-4 border border-amber-100 bg-amber-50/50">
           <div className="flex items-start gap-2 mb-2">
             <Sparkles size={16} strokeWidth={2} className="text-amber-600 shrink-0 mt-0.5" />
-            <div className="text-xs font-black text-amber-900 uppercase tracking-wider">Plain-English Analogy</div>
+            <div className="text-xs font-black text-amber-900 uppercase tracking-wider">{t(lang, 'plainAnalogy')}</div>
           </div>
           <p className="text-sm text-amber-900/90 font-medium leading-relaxed italic">
             “{info.importance.grade5Analogy}”
@@ -120,20 +123,20 @@ export function BiomarkerInfoModal({
         <div className="mb-4">
           <div className="flex items-center gap-2 mb-2">
             <BookOpen size={16} strokeWidth={2} className="text-primary" />
-            <h3 className="text-sm font-black text-on-surface uppercase tracking-wider letter-spacing-tight">Why This Marker Matters</h3>
+            <h3 className="text-sm font-black text-on-surface uppercase tracking-wider letter-spacing-tight">{t(lang, 'whyMarkerMatters')}</h3>
           </div>
           <div className="grid grid-cols-1 gap-3 text-sm leading-relaxed text-on-surface-variant">
             <div className="flex gap-2">
               <span className="shrink-0 w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center text-primary text-[10px] font-black">1</span>
               <div>
-                <div className="text-xs font-semibold text-on-surface uppercase tracking-wider mb-0.5">What It Measures</div>
+                <div className="text-xs font-semibold text-on-surface uppercase tracking-wider mb-0.5">{t(lang, 'whatItMeasuresLabel')}</div>
                 <p className="text-sm text-on-surface-variant leading-relaxed">{info.importance.whatItMeasures}</p>
               </div>
             </div>
             <div className="flex gap-2">
               <span className="shrink-0 w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center text-primary text-[10px] font-black">2</span>
               <div>
-                <div className="text-xs font-semibold text-on-surface uppercase tracking-wider mb-0.5">Why It Matters for Your Leg Age</div>
+                <div className="text-xs font-semibold text-on-surface uppercase tracking-wider mb-0.5">{t(lang, 'whyLegAgeLabel')}</div>
                 <p className="text-sm text-on-surface-variant leading-relaxed">{info.importance.whyItMatters}</p>
               </div>
             </div>
@@ -144,7 +147,7 @@ export function BiomarkerInfoModal({
         <div className="mb-4">
           <div className="flex items-center gap-2 mb-2">
             <AlertTriangle size={16} strokeWidth={2} className="text-rose-600" />
-            <h3 className="text-sm font-black text-on-surface uppercase tracking-wider letter-spacing-tight">Physical Symptoms &amp; Signs</h3>
+            <h3 className="text-sm font-black text-on-surface uppercase tracking-wider letter-spacing-tight">{t(lang, 'physicalSymptomsLabel')}</h3>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {info.physicalSymptoms.map((symptom, idx) => (
@@ -159,7 +162,7 @@ export function BiomarkerInfoModal({
         <div className="mb-4">
           <div className="flex items-center gap-2 mb-2">
             <CheckCircle2 size={16} strokeWidth={2} className="text-emerald-600" />
-            <h3 className="text-sm font-black text-on-surface uppercase tracking-wider letter-spacing-tight">Recommended Actions</h3>
+            <h3 className="text-sm font-black text-on-surface uppercase tracking-wider letter-spacing-tight">{t(lang, 'recommendedActions')}</h3>
           </div>
           <div className="space-y-2">
             {info.howToImprove.map((tip, idx) => (
@@ -176,17 +179,17 @@ export function BiomarkerInfoModal({
         {/* Baseline strip */}
         <div className="mt-5 pt-4 border-t border-white/80 rounded-2xl p-3.5 bg-white/50 backdrop-blur-sm">
           <div className="flex items-center justify-between gap-3 text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">
-            <span>Biomarker ID</span>
-            <span>Clinical Category</span>
-            <span>Last Read</span>
+            <span>{t(lang, 'biomarkerIdLabel')}</span>
+            <span>{t(lang, 'clinicalCategory')}</span>
+            <span>{t(lang, 'lastRead')}</span>
           </div>
           <div className="mt-2 flex items-center justify-between gap-3 text-sm font-mono font-bold text-on-surface">
             <span>{info.tag}</span>
             <span>{info.category}</span>
-            <span>Just now</span>
+            <span>{t(lang, 'justNow')}</span>
           </div>
           <p className="mt-3 text-[10px] text-on-surface-variant/70 leading-relaxed">
-            This panel opens when you tap a biomarker label on the BioLeg clock or a domain section. It shows the clinical meaning, physical symptoms to watch for, and recommended actions to help normalize the marker.
+            {t(lang, 'modalFooter')}
           </p>
         </div>
       </div>

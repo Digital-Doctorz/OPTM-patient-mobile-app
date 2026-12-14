@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { SEVERITY_COLORS } from './calculator';
 import { BiomarkerInfoModal } from './BiomarkerInfoModal.tsx';
+import { t } from '../i18n';
 
 // Semicircular BioLeg health clock.
 // Mobile-first layout rules (verified at 320/360/390px):
@@ -59,7 +60,7 @@ function needlePath(deg, len, half = 5) {
   return `${tip[0].toFixed(1)},${tip[1].toFixed(1)} ${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)}`;
 }
 
-export function ClockGauge({ model, calcResult }) {
+export function ClockGauge({ model, calcResult, lang = 'en' }) {
   if (!model || !calcResult) return null;
 
   const [openModal, setOpenModal] = useState(false);
@@ -119,7 +120,7 @@ export function ClockGauge({ model, calcResult }) {
               className="clock-domain-chip"
               onClick={() => handleDomainTap(d.code, d.name)}
               style={{ cursor: 'pointer' }}
-              title={`Tap to view ${d.name} biomarkers`}
+              title={t(lang, 'tapBiomarkers', { name: d.name })}
             >
               <polygon points={poly(rO, rI, d0, d1)} fill={col} stroke="#ffffff" strokeWidth="2" />
               <text
@@ -192,7 +193,7 @@ export function ClockGauge({ model, calcResult }) {
         {/* Center hub — every line sized to fit inside the ring */}
         <circle cx={CX} cy={CY} r={HUBR} fill="#ffffff" stroke={hubColor} strokeWidth="10" />
         <text x={CX} y={CY - 32} textAnchor="middle" fontSize="13" fill="#4f6671" fontWeight="800">
-          BioLeg Health
+          {t(lang, 'biolegHealth')}
         </text>
         <text x={CX} y={CY + 20} textAnchor="middle" fontSize="40" fontWeight="800" fill={hubColor}>
           {Number(calcResult.compositeScore || 0).toFixed(2)}
@@ -208,23 +209,23 @@ export function ClockGauge({ model, calcResult }) {
           className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-semibold"
           style={{ backgroundColor: `${hubColor}1f`, color: hubColor }}
         >
-          Biological leg age
-          <span className="font-extrabold">{bio.toFixed(1)} yrs</span>
+          {t(lang, 'biologicalLegAge')}
+          <span className="font-extrabold">{bio.toFixed(1)} {t(lang, 'yrs')}</span>
         </span>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-low px-3 py-1.5 text-[13px] font-semibold text-on-surface-variant">
-          Chronological age
-          <span className="font-extrabold text-on-surface">{chrono} yrs</span>
+          {t(lang, 'chronologicalAge')}
+          <span className="font-extrabold text-on-surface">{chrono} {t(lang, 'yrs')}</span>
         </span>
       </div>
       <p className="mt-1.5 text-center text-[12px] leading-snug text-on-surface-variant">
-        Biological age scale (20–85 years) · Dashed marker = chronological age · Needle = biological leg age
+        {t(lang, 'scaleCaption')}
       </p>
 
       {/* Risk legend */}
       <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[12px] font-medium text-on-surface-variant">
-        <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded-full" style={{ background: CLOCK_NORMAL }} />Lower risk</span>
-        <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded-full" style={{ background: CLOCK_MAROON }} />Near chronological age</span>
-        <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded-full" style={{ background: CLOCK_EXTREME }} />Higher risk</span>
+        <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded-full" style={{ background: CLOCK_NORMAL }} />{t(lang, 'lowerRisk')}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded-full" style={{ background: CLOCK_MAROON }} />{t(lang, 'nearChrono')}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded-full" style={{ background: CLOCK_EXTREME }} />{t(lang, 'higherRisk')}</span>
       </div>
 
       {/* Domain chips — clickable to open biomarker info popup */}
@@ -239,7 +240,7 @@ export function ClockGauge({ model, calcResult }) {
               key={d.code}
               className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-low px-2.5 py-1 text-[11px] font-semibold text-on-surface cursor-pointer select-none"
               onClick={() => handleDomainTap(d.code, d.name)}
-              title={`Tap to view ${d.name} biomarker details`}
+              title={t(lang, 'tapBiomarkerDetails', { name: d.name })}
               style={{ transition: 'all 0.12s ease' }}
             >
               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: col }} />
@@ -252,6 +253,7 @@ export function ClockGauge({ model, calcResult }) {
 
       {/* Opaque Glass Biomarker Info Popup */}
       <BiomarkerInfoModal
+        lang={lang}
         isOpen={openModal}
         onClose={() => setOpenModal(false)}
         biomarkerId={selectedBm?.biomarkerId}
