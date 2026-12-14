@@ -53,7 +53,7 @@ export function biomarkerValuesToMap(biomarkers = []) {
 }
 
 /**
- * @param {object} model   { domains: [{ code, name, bms: [{ id, name, tag, unit, mean, sd, direction }] }] }
+ * @param {object} model   IndexModel (CBMI 5-domain or CBLAI 7-domain)
  * @param {object} values  { [biomarkerId]: number }
  * @param {number} chronoAge
  * @param {number} kFactor years per composite unit (reference default 1.0)
@@ -184,6 +184,8 @@ export function calculateModelResults(model, values = {}, chronoAge = 42, kFacto
     dominantDomainCode,
     severity: classifySeverity(compositeScore),
     kFactor,
+    modelId: model.id,
+    modelName: model.name,
   };
 }
 
@@ -200,5 +202,7 @@ function emptyResults(chronoAge, kFactor) {
     dominantDomainCode: '',
     severity: 'Normal',
     kFactor,
+    modelId: '',
+    modelName: '',
   };
 }

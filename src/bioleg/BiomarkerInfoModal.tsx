@@ -3,6 +3,31 @@ import { Info, X, CheckCircle2, AlertTriangle, Sparkles, BookOpen, Clock, Activi
 import { getBiomarkerClinicalInfo } from './clinicalData';
 import { t } from '../i18n';
 
+function getDomainColor(domainCode?: string): string {
+  const domainColors: Record<string, string> = {
+    // CBMI domains
+    IR: '220,38,38',        // red-600
+    MCDR: '168,85,247',     // violet-500
+    BTR: '59,130,246',      // blue-500
+    CMR: '234,88,12',       // orange-600
+    NVFR: '6,182,212',      // cyan-500
+    // CBLAI domains
+    IRF: '220,38,38',       // red-600
+    AVF: '236,72,153',      // pink-600
+    PNF: '99,102,241',      // indigo-500
+    CMF: '234,88,12',       // orange-600
+    MHF: '168,85,247',      // violet-500
+    BHF: '59,130,246',      // blue-500
+    RFF: '6,182,212',       // cyan-500
+    // Legacy simplified model domains
+    MOB: '0,107,95',
+    STR: '0,54,65',
+    FUN: '14,122,233',
+    SYM: '13,74,84',
+  };
+  return domainCode ? (domainColors[domainCode] || '13,74,84') : '13,74,84';
+}
+
 interface BiomarkerInfoModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -76,7 +101,7 @@ export function BiomarkerInfoModal({
 
         {/* Header Band */}
         <div className="modal-section-header"
-             style={{ background: `rgba(${domainCode === 'MOB' ? '0,107,95' : domainCode === 'STR' ? '0,54,65' : domainCode === 'FUN' ? '14,122,233' : '13,74,84'}, 0.10)`, color: '#003641', border: `1px solid rgba(${domainCode === 'MOB' ? '0,107,95' : domainCode === 'STR' ? '0,54,65' : domainCode === 'FUN' ? '14,122,233' : '13,74,84'}, 0.25)` }}>
+             style={{ background: `rgba(${getDomainColor(domainCode)}, 0.10)`, color: '#003641', border: `1px solid rgba(${getDomainColor(domainCode)}, 0.25)` }}>
           <div className="w-7 h-7 rounded-full flex items-center justify-center"
                style={{ background: 'rgba(255,255,255,0.55)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.6)' }}>
             <Info size={16} strokeWidth={2} />
