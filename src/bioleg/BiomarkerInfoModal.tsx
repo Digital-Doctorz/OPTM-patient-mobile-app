@@ -1,0 +1,195 @@
+import React, { useCallback } from 'react';
+import { Info, X, CheckCircle2, AlertTriangle, Sparkles, BookOpen, Clock, Activity } from 'lucide-react';
+import { getBiomarkerClinicalInfo } from './clinicalData';
+
+interface BiomarkerInfoModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  biomarkerId: string;
+  domainCode?: string;
+  domainName?: string;
+  currentValue?: number;
+  absZ?: number;
+}
+
+export function BiomarkerInfoModal({
+  isOpen,
+  onClose,
+  biomarkerId,
+  domainCode,
+  domainName,
+  currentValue,
+  absZ,
+}: BiomarkerInfoModalProps) {
+  if (!isOpen) return null;
+
+  const info = getBiomarkerClinicalInfo(biomarkerId);
+
+  // Severity color mapping consistent with the clock gauge
+  const severityColor = (() => {
+    if (!absZ && absZ !== 0) return '#003641';
+    if (absZ <= 1.0) return '#006b5f';
+    if (absZ <= 2.0) return '#f59e0b';
+    if (absZ <= 3.0) return '#0ea5e9';
+    if (absZ <= 5.0) return '#f97316';
+    return '#dc2626';
+  })();
+
+  const severityLabel = (() => {
+    if (!absZ && absZ !== 0) return 'Reading';
+    if (absZ <= 1.0) return 'Normal';
+    if (absZ <= 2.0) return 'Mild';
+    if (absZ <= 3.0) return 'Moderate';
+    if (absZ <= 5.0) return 'Severe';
+    return 'Very Severe';
+  })();
+
+  const handleClose = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    onClose();
+  }, [onClose]);
+
+  const handleBackdropClick = useCallback((e: React.MouseEvent) => {
+    if (e.target === e.currentTarget) onClose();
+  }, [onClose]);
+
+  return (
+    <div
+      className="glass-backdrop"
+      onClick={handleBackdropClick}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Biomarker details: ${info.title}`}
+    >
+      <div className="glass-card-modal" onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          className="glass-close-btn"
+          onClick={handleClose}
+          aria-label="Close biomarker details"
+        >
+          <X size={18} strokeWidth={2.5} />
+        </button>
+
+        {/* Header Band */}
+        <div className="modal-section-header"
+             style={{ background: `rgba(${domainCode === 'MOB' ? '0,107,95' : domainCode === 'STR' ? '0,54,65' : domainCode === 'FUN' ? '14,122,233' : '13,74,84'}, 0.10)`, color: '#003641', border: `1px solid rgba(${domainCode === 'MOB' ? '0,107,95' : domainCode === 'STR' ? '0,54,65' : domainCode === 'FUN' ? '14,122,233' : '13,74,84'}, 0.25)` }}>
+          <div className="w-7 h-7 rounded-full flex items-center justify-center"
+               style={{ background: 'rgba(255,255,255,0.55)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.6)' }}>
+            <Info size={16} strokeWidth={2} />
+          </div>
+          <div>
+            <div className="text-[10px] font-semibold uppercase tracking-wider opacity-70">{domainCode} · {domainName || info.category}</div>
+            <div className="text-base font-black leading-tight">{info.title}</div>
+          </div>
+          <div className="ml-auto shrink-0">
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-black border opacity-90`} style={{ borderColor: severityColor, color: severityColor, backgroundColor: `${severityColor}15` }}>
+              <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: severityColor }} />
+              {severityLabel} |Z| {absZ?.toFixed(2) ?? '—'}
+            </span>
+          </div>
+        </div>
+
+        {/* Active value strip */}
+        {currentValue !== undefined && currentValue !== null && (
+          <div className="flex items-center justify-between gap-3 mb-4 p-3 rounded-2xl bg-[#faf8ff]/60 border border-white/70">
+            <div>
+              <div className="text-[10px] font-semibold text-on-surface-variant uppercase tracking-wider">Current Value</div>
+              <div className="text-xl font-black text-on-surface font-mono">{currentValue} {info.unit}</div>
+            </div>
+            <div className="h-5 w-0.5 bg-[#c0c8cb]/40 self-stretch" />
+            <div className="text-right">
+              <div className="text-[10px] font-semibold text-on-surface-variant uppercase tracking-wider">Reference Range</div>
+              <div className="text-sm font-mono font-bold text-on-surface">{info.refRange}</div>
+            </div>
+          </div>
+        )}
+
+        {/* Grade-5 Analogy Box */}
+        <div className="p-4 rounded-2xl mb-4 border border-amber-100 bg-amber-50/50">
+          <div className="flex items-start gap-2 mb-2">
+            <Sparkles size={16} strokeWidth={2} className="text-amber-600 shrink-0 mt-0.5" />
+            <div className="text-xs font-black text-amber-900 uppercase tracking-wider">Plain-English Analogy</div>
+          </div>
+          <p className="text-sm text-amber-900/90 font-medium leading-relaxed italic">
+            “{info.importance.grade5Analogy}”
+          </p>
+        </div>
+
+        {/* Importance Section */}
+        <div className="mb-4">
+          <div className="flex items-center gap-2 mb-2">
+            <BookOpen size={16} strokeWidth={2} className="text-primary" />
+            <h3 className="text-sm font-black text-on-surface uppercase tracking-wider letter-spacing-tight">Why This Marker Matters</h3>
+          </div>
+          <div className="grid grid-cols-1 gap-3 text-sm leading-relaxed text-on-surface-variant">
+            <div className="flex gap-2">
+              <span className="shrink-0 w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center text-primary text-[10px] font-black">1</span>
+              <div>
+                <div className="text-xs font-semibold text-on-surface uppercase tracking-wider mb-0.5">What It Measures</div>
+                <p className="text-sm text-on-surface-variant leading-relaxed">{info.importance.whatItMeasures}</p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <span className="shrink-0 w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center text-primary text-[10px] font-black">2</span>
+              <div>
+                <div className="text-xs font-semibold text-on-surface uppercase tracking-wider mb-0.5">Why It Matters for Your Leg Age</div>
+                <p className="text-sm text-on-surface-variant leading-relaxed">{info.importance.whyItMatters}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Physical Symptoms Section */}
+        <div className="mb-4">
+          <div className="flex items-center gap-2 mb-2">
+            <AlertTriangle size={16} strokeWidth={2} className="text-rose-600" />
+            <h3 className="text-sm font-black text-on-surface uppercase tracking-wider letter-spacing-tight">Physical Symptoms &amp; Signs</h3>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {info.physicalSymptoms.map((symptom, idx) => (
+              <span key={idx} className="px-2.5 py-1 rounded-lg border border-rose-100 bg-rose-50/60 text-rose-800 text-[11px] font-semibold whitespace-nowrap">
+                • {symptom}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* How to Improve Section */}
+        <div className="mb-4">
+          <div className="flex items-center gap-2 mb-2">
+            <CheckCircle2 size={16} strokeWidth={2} className="text-emerald-600" />
+            <h3 className="text-sm font-black text-on-surface uppercase tracking-wider letter-spacing-tight">Recommended Actions</h3>
+          </div>
+          <div className="space-y-2">
+            {info.howToImprove.map((tip, idx) => (
+              <div key={idx} className="flex items-start gap-2.5">
+                <span className="shrink-0 w-5 h-5 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 text-[10px] font-black flex-shrink-0 mt-0.5">
+                  {idx + 1}
+                </span>
+                <p className="text-sm text-on-surface-variant leading-relaxed">{tip}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Baseline strip */}
+        <div className="mt-5 pt-4 border-t border-white/80 rounded-2xl p-3.5 bg-white/50 backdrop-blur-sm">
+          <div className="flex items-center justify-between gap-3 text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">
+            <span>Biomarker ID</span>
+            <span>Clinical Category</span>
+            <span>Last Read</span>
+          </div>
+          <div className="mt-2 flex items-center justify-between gap-3 text-sm font-mono font-bold text-on-surface">
+            <span>{info.tag}</span>
+            <span>{info.category}</span>
+            <span>Just now</span>
+          </div>
+          <p className="mt-3 text-[10px] text-on-surface-variant/70 leading-relaxed">
+            This panel opens when you tap a biomarker label on the BioLeg clock or a domain section. It shows the clinical meaning, physical symptoms to watch for, and recommended actions to help normalize the marker.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

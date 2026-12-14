@@ -1,0 +1,242 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    overflow-x: hidden;
+  }
+
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100dvh;
+    overscroll-behavior: none;
+  }
+
+  ::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  .active-scale:active {
+    transform: scale(0.98);
+  }
+
+  .glass-card {
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 8px 24px -4px rgba(13, 74, 84, 0.08);
+  }
+
+  .glass-pill {
+    background: rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    box-shadow: 0 10px 32px -4px rgba(13, 74, 84, 0.14);
+  }
+
+  .material-symbols-outlined {
+    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  }
+
+  .material-symbols-outlined.filled {
+    font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  }
+
+  .selection-bg-teal::selection {
+    background: #9acfde;
+    color: #003641;
+  }
+
+  .fade-in {
+    animation: fadeIn 0.4s ease-out forwards;
+  }
+
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes ringOrbit {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes float3d {
+    0%, 100% {
+      transform: translateY(0px) rotateY(-8deg) rotateX(4deg);
+    }
+    50% {
+      transform: translateY(-10px) rotateY(8deg) rotateX(-4deg);
+    }
+  }
+
+  @keyframes auraPulse {
+    0%, 100% {
+      opacity: 0.55;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.85;
+      transform: scale(1.08);
+    }
+  }
+
+  .animate-ring-orbit {
+    animation: ringOrbit 18s linear infinite;
+  }
+
+  /* =========================
+     Opaque Glass Modal System
+     ========================= */
+
+  .glass-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(15, 23, 32, 0.42);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    animation: glassBackdropFadeIn 0.22s ease-out forwards;
+    touch-action: none;
+  }
+
+  .glass-card-modal {
+    position: relative;
+    width: 100%;
+    max-width: 430px;
+    max-height: 92vh;
+    overflow-y: auto;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(26px) saturate(180%);
+    -webkit-backdrop-filter: blur(26px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    border-radius: 28px;
+    box-shadow: 0 24px 64px -12px rgba(13, 74, 84, 0.34),
+                0 0 0 1px rgba(255, 255, 255, 0.55) inset;
+    padding: 1.75rem 1.5rem 2rem;
+    animation: glassCardSlideUp 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    transform-origin: center;
+    will-change: transform, opacity;
+  }
+
+  .glass-card-modal::-webkit-scrollbar {
+    width: 6px;
+  }
+  .glass-card-modal::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .glass-card-modal::-webkit-scrollbar-thumb {
+    background: rgba(0, 54, 65, 0.18);
+    border-radius: 999px;
+  }
+
+  .glass-close-btn {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    color: #131b2e;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    z-index: 10;
+  }
+  .glass-close-btn:hover {
+    background: #ffffff;
+    box-shadow: 0 4px 12px -2px rgba(13, 74, 84, 0.18);
+    transform: scale(1.06);
+  }
+  .glass-close-btn:active {
+    transform: scale(0.94);
+  }
+
+  /* Domain chip click targets on the clock dial */
+  .clock-domain-chip {
+    cursor: pointer;
+    transition: transform 0.12s ease, filter 0.12s ease;
+  }
+  .clock-domain-chip:active {
+    transform: scale(0.94);
+  }
+
+  @keyframes glassBackdropFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes glassCardSlideUp {
+    from {
+      opacity: 0;
+      transform: translateY(22px) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  /* Opaque section header stripes inside modal */
+  .modal-section-header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem 1rem;
+    border-radius: 14px;
+    font-weight: 700;
+    font-size: 0.82rem;
+    letter-spacing: 0.02em;
+    margin-bottom: 1rem;
+  }
+
+  /* Stitch kit welcome screen custom classes */
+  .emblem-3d-stage {
+    perspective: 900px;
+  }
+
+  .emblem-3d-card {
+    transform-style: preserve-3d;
+    animation: float3d 6s ease-in-out infinite;
+  }
+
+  .aura-glow {
+    animation: auraPulse 5s ease-in-out infinite;
+  }
+
+  .orbit-ring {
+    animation: ringOrbit 18s linear infinite;
+  }
+}
