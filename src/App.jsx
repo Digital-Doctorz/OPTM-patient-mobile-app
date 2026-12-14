@@ -1572,29 +1572,47 @@ function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, act
 
   return (
     <PageShell lang={lang} title={t(lang, 'page_profile')} onBack={() => navTo('home')} navActive="profile" onSelectNav={navTo}>
-      <section className="glass-card rounded-2xl p-5 flex flex-col items-center text-center">
-        <div className="w-24 h-24 rounded-full overflow-hidden ring-4 ring-white shadow-md bg-surface-container">
-          <img className="w-full h-full object-cover" src="https://images.unsplash.com/photo-1544025162-d76694265947?w=200&q=70&auto=format&fit=crop" alt={t(lang, 'page_profile')} />
-        </div>
-        <h2 className="mt-3 text-headline-md text-on-surface">{data.patientName}</h2>
-        <p className="text-body-sm text-on-surface-variant mt-0.5">{t(lang, 'patientRole')}</p>
-        <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container/50 text-on-secondary-container max-w-full">
-          <Icon name="verified" size={14} fill={1} className="shrink-0" />
-          <span className="text-label-sm whitespace-nowrap overflow-hidden text-ellipsis">{t(lang, 'activePlan')}</span>
+      <section className="relative overflow-hidden rounded-3xl shadow-lg shadow-primary/20">
+        <div className="absolute inset-0 bg-gradient-to-br from-primary via-primary-container to-secondary" />
+        <div className="absolute -right-10 -top-10 w-36 h-36 rounded-full bg-on-primary/10 blur-2xl" />
+        <div className="absolute -left-12 -bottom-12 w-44 h-44 rounded-full bg-on-primary/5 blur-2xl" />
+        <div className="relative z-10 px-5 pt-6 pb-5 flex flex-col items-center text-center">
+          <div className="w-24 h-24 rounded-full overflow-hidden ring-4 ring-on-primary/30 shadow-xl bg-on-primary/15">
+            <img className="w-full h-full object-cover" src="https://images.unsplash.com/photo-1544025162-d76694265947?w=200&q=70&auto=format&fit=crop" alt={t(lang, 'page_profile')} />
+          </div>
+          <h2 className="mt-3 text-headline-md text-on-primary">{data.patientName}</h2>
+          <p className="text-body-sm text-on-primary/85 mt-0.5">{t(lang, 'patientRole')}</p>
+          <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-on-primary/15 text-on-primary max-w-full">
+            <Icon name="verified" size={14} fill={1} className="shrink-0" />
+            <span className="text-label-sm leading-tight">{t(lang, 'activePlan')}</span>
+          </div>
         </div>
       </section>
 
-      <section className="glass-card rounded-2xl p-4 space-y-3">
+      <section className="grid grid-cols-3 gap-2.5">
+        {[
+          { icon: 'timer', label: t(lang, 'bioLegAge'), value: t(lang, 'bioAgeYears', { n: bio.bioAge }) },
+          { icon: 'monitoring', label: t(lang, 'currentPain'), value: `${data.painScore}/10` },
+          { icon: 'local_fire_department', label: t(lang, 'dayStreak'), value: t(lang, 'dayStreakDays', { n: data.streak }) },
+        ].map((tile) => (
+          <div key={tile.label} className="glass-card rounded-2xl p-3 flex flex-col items-center text-center">
+            <div className="w-9 h-9 rounded-full bg-primary-container/30 flex items-center justify-center text-primary shrink-0">
+              <Icon name={tile.icon} size={18} fill={1} />
+            </div>
+            <span className="mt-2 text-body-md font-semibold text-on-surface leading-tight">{tile.value}</span>
+            <span className="mt-0.5 text-label-sm text-on-surface-variant leading-tight">{tile.label}</span>
+          </div>
+        ))}
+      </section>
+
+      <section className="glass-card rounded-2xl p-2">
         {[
           { icon: 'badge', label: t(lang, 'patientId'), value: data.patientId },
           { icon: 'calendar_today', label: t(lang, 'chronoAge'), value: t(lang, 'chronoAgeYears', { n: data.chronoAge }) },
-          { icon: 'timer', label: t(lang, 'bioLegAge'), value: t(lang, 'bioAgeYears', { n: bio.bioAge }) },
           { icon: 'local_fire_department', label: t(lang, 'recoveryDay'), value: t(lang, 'dayN', { n: data.recoveryDay }) },
-          { icon: 'monitoring', label: t(lang, 'currentPain'), value: `${data.painScore}/10` },
-          { icon: 'local_fire_department', label: t(lang, 'dayStreak'), value: t(lang, 'dayStreakDays', { n: data.streak }) },
           { icon: 'description', label: t(lang, 'dataStored'), value: t(lang, 'dataStoredLocal') },
-        ].map((row) => (
-          <div key={row.label} className="flex items-center justify-between gap-3 py-1">
+        ].map((row, idx, arr) => (
+          <div key={row.label} className={`flex items-center justify-between gap-3 px-3 py-2.5 ${idx < arr.length - 1 ? 'border-b border-outline-variant/20' : ''}`}>
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-9 h-9 rounded-full bg-surface-container-low flex items-center justify-center text-primary shrink-0">
                 <Icon name={row.icon} size={18} fill={1} />
@@ -1617,18 +1635,6 @@ function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, act
       <section className="glass-card rounded-2xl p-4 space-y-3">
         <h3 className="text-headline-md text-on-surface">{t(lang, 'yourData')}</h3>
         <p className="text-body-sm text-on-surface-variant mt-1">{t(lang, 'yourDataSub')}</p>
-        <div className="grid grid-cols-2 gap-2">
-          <button onClick={() => exportPatientData(data)} className="py-2.5 rounded-xl bg-surface-container-low text-on-surface text-label-md border border-outline-variant/30 hover:bg-surface-container-low/80 transition-all duration-200">
-            {t(lang, 'exportBackup')}
-          </button>
-          <button
-            onClick={() => setShowAIReportModal(true)}
-            className="py-2.5 rounded-xl bg-primary text-on-primary text-label-md font-medium shadow-sm shadow-primary/20 hover:bg-primary/90 active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2"
-          >
-            <Icon name="auto_awesome" size={14} fill={1} />
-            <span>{t(lang, 'aiGenerateBtn')}</span>
-          </button>
-        </div>
         <input type="file" accept=".json" className="hidden" id="import-file" onChange={(e) => {
           const f = e.target.files?.[0];
           if (!f) return;
@@ -1636,9 +1642,24 @@ function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, act
             onUpdateData?.(parsed);
           });
         }} />
-        <label htmlFor="import-file" className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary text-on-primary text-label-md font-medium hover:bg-primary/90 transition-all duration-200 active:scale-[0.98]">
-          <Icon name="upload" size={14} /> {t(lang, 'importBackup')}
-        </label>
+        <div className="grid grid-cols-1 gap-2">
+          <button
+            onClick={() => setShowAIReportModal(true)}
+            className="py-3.5 rounded-2xl bg-gradient-to-r from-primary to-secondary text-on-primary text-body-md font-semibold shadow-md shadow-primary/25 hover:opacity-95 active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2"
+          >
+            <Icon name="auto_awesome" size={18} fill={1} />
+            <span className="leading-tight">{t(lang, 'aiGenerateBtn')}</span>
+          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={() => exportPatientData(data)} className="py-3 rounded-xl bg-surface-container-low text-on-surface text-label-md border border-outline-variant/30 hover:bg-surface-container-low/80 active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-1.5">
+              <Icon name="download" size={16} fill={1} />
+              <span className="leading-tight">{t(lang, 'exportBackup')}</span>
+            </button>
+            <label htmlFor="import-file" className="py-3 rounded-xl bg-surface-container-low text-on-surface text-label-md border border-outline-variant/30 hover:bg-surface-container-low/80 active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer">
+              <Icon name="upload" size={16} /> <span className="leading-tight">{t(lang, 'importBackup')}</span>
+            </label>
+          </div>
+        </div>
         <button onClick={() => { if (window.confirm(t(lang, 'resetConfirm'))) { clearPatientData(); window.location.reload(); } }} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-tertiary-fixed text-on-tertiary-fixed-variant text-label-md font-medium hover:bg-tertiary-fixed-dim transition-all duration-200 active:scale-[0.98]">
           <Icon name="delete" size={14} /> {t(lang, 'resetData')}
         </button>
@@ -1809,10 +1830,7 @@ export default function App() {
           data={data}
           activeModel={activeModel}
           lang={lang}
-          onDownloadPdf={(payload) => {
-            // Placeholder for PDF download hook; JSON payload available for report generation
-            console.log('[OPTM AI Report] Download payload:', payload);
-          }}
+          onDownloadPdf={() => {}}
         />
       )}
     </div>

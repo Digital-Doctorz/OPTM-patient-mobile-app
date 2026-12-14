@@ -4,12 +4,17 @@ node_modules/
 # Build output
 dist/
 
-# Environment / secrets
+# Environment / secrets / Vercel link
 .env
 .env.*
 !.env.example
+.vercel/
 
 # Logs & OS files
 *.log
 .DS_Store
 Thumbs.db
+
+# Local test harnesses (not shipped)
+test-*.mjs
+shots.mjs

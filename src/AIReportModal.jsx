@@ -8,9 +8,7 @@ import {
   SEVERITY_BG,
   SEVERITY_COLORS,
 } from './bioleg/calculator';
-import { getModelById, MODELS } from './bioleg/models';
 import { getBiomarkerClinicalInfo } from './bioleg/clinicalData';
-import { exportPatientData } from './storage';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -166,40 +164,28 @@ export default function AIReportModal({
     const pageHeight = doc.internal.pageSize.getHeight(); // 841.89 pt
     const margin = 40;
     const contentWidth = Math.round(pageWidth - margin * 2);
-    // jsPDF v4 roundedRect rejects non-integer geometry — round every coord/size.
+    const INK = '#131b2e';
+    const INK_SOFT = '#40484b';
+    const INK_FAINT = '#6b757a';
+    const LINE = '#d9dde8';
+    const CARD_BG = '#ffffff';
+    const CARD_SOFT = '#f2f3ff';
+    const TEAL_DARK = '#003641';
+    const TEAL = '#006b5f';
+    const TEAL_TINT_DARK = '#d7f8f0';
+    // jsPDF v4 roundedRect rejects non-integer geometry and 'FS' style — round, map FS->DF.
     const R = (n) => Math.round(Number(n) || 0);
-    const rr = (x, y, w, h, rx, ry, style) => rr(R(x), R(y), R(w), R(h), R(rx), R(ry), style);
+    const rr = (x, y, w, h, rx, ry, style) => doc.roundedRect(R(x), R(y), R(w), R(h), R(rx), R(ry), style === 'FS' ? 'DF' : style);
+    const footer = (pageNum, totalPages) => {
+      const y = pageHeight - 28;
+      doc.setDrawColor(LINE); doc.setLineWidth(0.7);
+      doc.line(margin, y - 8, pageWidth - margin, y - 8);
+      doc.setTextColor(INK_SOFT); doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+      doc.text('OPTM Health Care — Precision Musculoskeletal & Pain Recovery', margin, y);
+      doc.text(`${pageNum} / ${totalPages}`, pageWidth - margin, y, { align: 'right' });
+    };
 
     // ---------- helpers ----------
-    const setFill = (hex) => doc.setFillColor(hex);
-    const setText = (hex) => doc.setTextColor(hex);
-    const setFontSize = (size) => doc.setFontSize(size);
-    const setFontBold = (bold = true) => doc.setFont(undefined, bold ? 'bold' : 'normal');
-
-    const hexFromTailwind = (colorName) => {
-      const map = {
-        primary: '#003641',
-        'primary-fixed': '#b5ebfb',
-        secondary: '#006b5f',
-        'secondary-container': '#6df5e1',
-        tertiary: '#69001c',
-        surface: '#faf8ff',
-        'surface-container-low': '#f2f3ff',
-        'surface-container-lowest': '#ffffff',
-        'on-surface': '#131b2e',
-        'on-surface-variant': '#40484b',
-        'on-primary': '#ffffff',
-        'on-primary-fixed': '#001f26',
-        'on-secondary-container': '#006f64',
-        'on-tertiary-fixed-variant': '#92002a',
-        emerald: '#10b981',
-        amber: '#f59e0b',
-        sky: '#0ea5e9',
-        rose: '#f97316',
-        red: '#dc2626',
-      };
-      return map[colorName] || '#000000';
-    };
 
     const sevHex = (sev) => {
       const m = {
@@ -228,339 +214,246 @@ export default function AIReportModal({
     // =====================================================
     // PAGE 1 — Cover / Summary
     // =====================================================
-    // Top color band
-    doc.setFillColor(hexFromTailwind('primary'));
-    doc.rect(0, 0, pageWidth, 170, 'F');
+    // Header band
+    doc.setFillColor(TEAL_DARK);
+    doc.rect(0, 0, pageWidth, 150, 'F');
+    doc.setFillColor(TEAL);
+    doc.rect(0, 150, pageWidth, 6, 'F');
 
-    // Accent stripe
-    doc.setFillColor(hexFromTailwind('secondary'));
-    doc.rect(0, 170, pageWidth, 8, 'F');
+    // Brand lockup in band
+    doc.setFillColor('#ffffff');
+    doc.circle(70, 75, 30, 'F');
+    doc.setTextColor(TEAL_DARK);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(20);
+    doc.text('OPTM', 70, 82, { align: 'center' });
 
-    // Logo/icon
-    doc.setFillColor(hexFromTailwind('secondary-container'));
-    doc.circle(70, 85, 30, 'F');
-    doc.setTextColor(hexFromTailwind('on-secondary-container'));
-    doc.setFontSize(26);
-    doc.text('OPTM', 70, 92, { align: 'center' });
-    doc.setFontSize(10);
-    doc.text('AI TREATMENT ANALYSIS REPORT', 70, 104, { align: 'center' });
+    doc.setTextColor('#ffffff');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(17);
+    doc.text('OPTM Health Care', 114, 70);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    doc.setTextColor('#b5ebfb');
+    doc.text('Precision Musculoskeletal & Pain Recovery', 114, 86);
 
-    // Patient info (white text on band)
-    setText('#ffffff');
-    setFontSize(22);
-    setFontBold(true);
-    doc.text(t(lang, 'aiReportTitle'), margin, 210);
+    // Title block
+    doc.setTextColor(INK);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(22);
+    doc.text(t(lang, 'aiReportTitle'), margin, 196);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(11);
+    doc.setTextColor(INK_SOFT);
+    doc.text(t(lang, 'aiReportSubtitle'), margin, 214);
 
-    setText(hexFromTailwind('on-surface-variant'));
-    setFontSize(11);
-    setFontBold(false);
-    doc.text(t(lang, 'aiReportSubtitle'), margin, 230);
-
-    // Meta row
-    const metaY = 250;
-    doc.setTextColor(hexFromTailwind('on-surface'));
-    doc.setFontSize(9);
-    setFontBold(true);
-    doc.text('Patient:', margin, metaY);
-    setFontBold(false);
-    doc.text(String(data.patientName ?? ''), margin + 30, metaY);
-
-    doc.setFontSize(9);
-    setFontBold(true);
-    doc.text('Patient ID:', margin, metaY + 14);
-    setFontBold(false);
-    doc.text(String(data.patientId ?? ''), margin + 35, metaY + 14);
-
-    doc.setFontSize(9);
-    setFontBold(true);
-    doc.text('Report Date:', margin, metaY + 28);
-    setFontBold(false);
-    doc.text(dateStr, margin + 32, metaY + 28);
-
-    doc.setFontSize(9);
-    setFontBold(true);
-    doc.text('Model:', margin, metaY + 42);
-    setFontBold(false);
-    doc.text(String(activeModel?.name ?? ''), margin + 22, metaY + 42);
+    // Patient meta table — one aligned grid
+    const metaY = 236;
+    const metaRows = [
+      ['Patient', String(data.patientName ?? '')],
+      ['Patient ID', String(data.patientId ?? '')],
+      ['Report date', dateStr],
+      ['Assessment model', String(activeModel?.name ?? '')],
+    ];
+    doc.setFillColor(CARD_BG); doc.setDrawColor(LINE); doc.setLineWidth(0.7);
+    rr(margin, metaY, contentWidth, metaRows.length * 18 + 12, 8, 8, 'FS');
+    metaRows.forEach((row, i) => {
+      const ry = metaY + 20 + i * 18;
+      if (i > 0) { doc.setDrawColor(LINE); doc.setLineWidth(0.4); doc.line(margin + 10, ry - 12, pageWidth - margin - 10, ry - 12); }
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(INK_SOFT);
+      doc.text(row[0], margin + 12, ry);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(INK);
+      doc.text(row[1], margin + 140, ry);
+    });
 
     // Recovery score card
-    const scoreY = 300;
-    doc.setFillColor(hexFromTailwind('surface-container-lowest'));
-    doc.setDrawColor(hexFromTailwind('outline-variant'));
-    rr(margin, scoreY, contentWidth, 70, 8, 8, 'FS');
+    const scoreY = metaY + metaRows.length * 18 + 36;
+    const scoreH = 92;
+    doc.setFillColor(CARD_BG); doc.setDrawColor(LINE); doc.setLineWidth(0.7);
+    rr(margin, scoreY, contentWidth, scoreH, 8, 8, 'FS');
 
-    doc.setFillColor(hexFromTailwind('primary'));
-    rr(margin, scoreY, 150, 70, 8, 8, 'F');
+    doc.setFillColor(TEAL_DARK);
+    rr(margin, scoreY, 150, scoreH, 8, 8, 'F');
+    doc.rect(margin + 120, scoreY, 30, scoreH, 'F');
 
-    setText('#ffffff');
-    setFontSize(13);
-    setFontBold(true);
-    doc.text(t(lang, 'aiOverallScore'), margin + 15, scoreY + 22);
-    setFontSize(40);
-    doc.text(String(recoveryScore), margin + 15, scoreY + 50);
-    setFontSize(11);
-    setFontBold(false);
-    doc.text('/100', margin + 62, scoreY + 52);
+    doc.setTextColor('#ffffff');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
+    doc.text(t(lang, 'aiOverallScore'), margin + 15, scoreY + 24);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(38);
+    doc.text(String(recoveryScore), margin + 15, scoreY + 58);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(12);
+    doc.text('/100', margin + 15 + doc.getTextWidth(String(recoveryScore)) + 8, scoreY + 58);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+    doc.setTextColor('#b5ebfb');
+    doc.text('Recovery score', margin + 15, scoreY + 74);
 
-    // Score details on right side of card
-    setText(hexFromTailwind('on-surface'));
-    setFontSize(10);
-    setFontBold(true);
-    doc.text('Biological Age', margin + 180, scoreY + 20);
-    setFontSize(16);
-    setFontBold(false);
-    doc.setTextColor(hexFromTailwind('on-surface-variant'));
-    doc.text(String(results.bioAge), margin + 180, scoreY + 34);
-    setFontSize(9);
-    doc.text(t(lang, 'bioAgeYears', { n: results.bioAge }), margin + 180, scoreY + 44);
-
-    setFontSize(10);
-    setFontBold(true);
-    doc.setTextColor(hexFromTailwind('on-surface'));
-    doc.text('Chronological Age', margin + 290, scoreY + 20);
-    setFontSize(16);
-    setFontBold(false);
-    doc.setTextColor(hexFromTailwind('on-surface-variant'));
-    doc.text(String(data.chronoAge), margin + 290, scoreY + 34);
-    setFontSize(9);
-    doc.text(t(lang, 'chronoAgeYears', { n: data.chronoAge }), margin + 290, scoreY + 44);
-
-    // Improvement delta
+    // Score details — three aligned columns
     const delta = results.deltaAge;
     const deltaText = delta <= 0 ? `-${Math.abs(delta).toFixed(1)} yrs` : `+${delta.toFixed(1)} yrs`;
-    const deltaColor = delta <= 0 ? hexFromTailwind('emerald') : hexFromTailwind('rose');
-    setText(deltaColor);
-    setFontSize(10);
-    setFontBold(true);
-    doc.text(t(lang, 'aiImprovement'), margin + 400, scoreY + 20);
-    setFontSize(16);
-    doc.text(deltaText, margin + 400, scoreY + 34);
+    const deltaColor = delta <= 0 ? '#10b981' : '#dc2626';
+    const cols = [
+      { label: 'Biological age', value: `${Number(results.bioAge).toFixed(1)} yrs`, color: INK },
+      { label: 'Chronological age', value: `${data.chronoAge} yrs`, color: INK },
+      { label: t(lang, 'aiImprovement'), value: deltaText, color: deltaColor },
+    ];
+    cols.forEach((c, i) => {
+      const cx = margin + 175 + i * 118;
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(INK_SOFT);
+      doc.text(c.label, cx, scoreY + 30);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(c.color);
+      doc.text(c.value, cx, scoreY + 50);
+    });
 
     // Key stats row
-    const statsY = 395;
+    const statsY = scoreY + scoreH + 18;
     const stats = [
-      { label: t(lang, 'recoveryDay'), value: t(lang, 'dayN', { n: data.recoveryDay }), icon: 'local_fire_department' },
-      { label: t(lang, 'currentPain'), value: `${data.painScore}/10`, icon: 'monitoring' },
-      { label: t(lang, 'dayStreak'), value: t(lang, 'dayStreakDays', { n: data.streak }), icon: 'local_fire_department' },
-      { label: 'Treatment', value: String(activeModel?.name ?? ''), icon: 'science' },
+      { label: t(lang, 'recoveryDay'), value: t(lang, 'dayN', { n: data.recoveryDay }) },
+      { label: t(lang, 'currentPain'), value: `${data.painScore}/10` },
+      { label: t(lang, 'dayStreak'), value: t(lang, 'dayStreakDays', { n: data.streak }) },
+      { label: 'Treatment', value: String(activeModel?.name ?? '') },
     ];
-    const statW = contentWidth / 4;
+    const statGap = 10;
+    const statW = (contentWidth - statGap * 3) / 4;
     stats.forEach((s, i) => {
-      const x = margin + i * statW;
-      doc.setFillColor(hexFromTailwind('surface-container-lowest'));
-      doc.setDrawColor(hexFromTailwind('outline-variant'));
-      rr(x, statsY, statW - 8, 52, 6, 6, 'FS');
-      doc.setFillColor(hexFromTailwind('primary-fixed'));
-      doc.circle(x + 22, statsY + 16, 14, 'F');
-      doc.setTextColor(hexFromTailwind('on-primary-fixed'));
-      doc.setFontSize(14);
-      doc.text(s.icon, x + 22, statsY + 20, { align: 'center' });
-      setText(hexFromTailwind('on-surface'));
-      setFontSize(8);
-      setFontBold(true);
-      doc.text(s.label, x + (statW - 8) / 2, statsY + 38, { align: 'center' });
-      setFontSize(13);
-      setFontBold(false);
-      doc.setTextColor(hexFromTailwind('on-surface-variant'));
-      doc.text(s.value, x + (statW - 8) / 2, statsY + 50, { align: 'center' });
+      const x = margin + i * (statW + statGap);
+      doc.setFillColor(CARD_BG); doc.setDrawColor(LINE); doc.setLineWidth(0.7);
+      rr(x, statsY, statW, 56, 8, 8, 'FS');
+      doc.setFillColor(TEAL);
+      doc.circle(x + statW / 2, statsY + 18, 4, 'F');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(INK_SOFT);
+      doc.text(s.label.toUpperCase(), x + statW / 2, statsY + 38, { align: 'center' });
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(INK);
+      doc.text(s.value, x + statW / 2, statsY + 52, { align: 'center' });
     });
 
     // Journey note
-    const noteY = 468;
-    doc.setTextColor(hexFromTailwind('on-surface-variant'));
-    setFontSize(9);
-    setFontBold(false);
-    const noteLines = wrapText(t(lang, 'aiReportNote'), contentWidth - 20, 9);
+    const noteY = statsY + 56 + 22;
+    doc.setTextColor(INK_SOFT);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+    const noteLines = wrapText(t(lang, 'aiReportNote'), contentWidth, 9);
     doc.text(noteLines, margin, noteY);
+    footer(1, 4);
 
     doc.addPage();
 
     // =====================================================
     // PAGE 2 — Trends (Pain & ROM Charts)
     // =====================================================
-    setText(hexFromTailwind('primary'));
-    setFontSize(16);
-    setFontBold(true);
-    doc.text('Recovery Trends', margin, 50);
+    doc.setTextColor(TEAL_DARK);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(17);
+    doc.text('Recovery Trends', margin, 54);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    doc.setTextColor(INK_SOFT);
+    doc.text('Pain score and range of motion tracked across your treatment journey.', margin, 70);
 
-    setText(hexFromTailwind('on-surface-variant'));
-    setFontSize(9);
-    setFontBold(false);
-    doc.text('Pain score and range of motion tracked across your treatment journey.', margin, 64);
+    const chartH = 252;
+    const chartY = 88;
+    const chartW = (contentWidth - 12) / 2;
+    const chartCard = (x, title, accent) => {
+      doc.setFillColor(CARD_BG); doc.setDrawColor(LINE); doc.setLineWidth(0.7);
+      rr(x, chartY, chartW, chartH, 8, 8, 'FS');
+      doc.setFillColor(accent);
+      doc.circle(x + 18, chartY + 19, 4, 'F');
+      doc.setTextColor(INK);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
+      doc.text(title, x + 28, chartY + 23);
+    };
+    const drawTrend = (x, getVal, maxVal, gridVals, labels, accent) => {
+      const padL = 30, padR = 10;
+      const px = x + 12, py = chartY + 38;
+      const innerW = chartW - 22 - padL - padR;
+      const innerH = 118;
+      doc.setDrawColor(LINE); doc.setLineWidth(0.5);
+      gridVals.forEach((v) => {
+        const y = py + innerH - (v / maxVal) * innerH;
+        doc.line(px + padL, y, px + padL + innerW, y);
+      });
+      doc.setTextColor(INK_SOFT);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7);
+      gridVals.forEach((v) => {
+        const y = py + innerH - (v / maxVal) * innerH;
+        doc.text(String(v), px + padL - 4, y + 2, { align: 'right' });
+      });
+      if (painHistory.length === 0) return;
+      const pts = painHistory.map((p, i) => ({
+        x: px + padL + (painHistory.length === 1 ? innerW / 2 : (i * innerW) / (painHistory.length - 1)),
+        y: py + innerH - (getVal(p) / maxVal) * innerH,
+      }));
+      doc.setDrawColor(accent); doc.setLineWidth(1.6);
+      for (let i = 1; i < pts.length; i++) doc.line(pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
+      doc.setFillColor(accent);
+      pts.forEach((pt) => doc.circle(pt.x, pt.y, 2.2, 'F'));
+      doc.setTextColor(INK_SOFT);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7);
+      pts.forEach((pt, i) => doc.text(labels[i], pt.x, py + innerH + 12, { align: 'center' }));
+    };
+    const trendLabels = painHistory.map((p) => t(lang, 'dayN', { n: p.day }));
 
     // Pain chart
-    const chartY = 80;
-    doc.setFillColor(hexFromTailwind('surface-container-lowest'));
-    doc.setDrawColor(hexFromTailwind('outline-variant'));
-    rr(margin, chartY, contentWidth / 2 - 10, 230, 6, 6, 'FS');
-
-    setText(hexFromTailwind('on-surface'));
-    setFontSize(11);
-    setFontBold(true);
-    doc.text(t(lang, 'aiPainTrend'), margin + 15, chartY + 22);
-
-    // Draw pain sparkline
-    if (painHistory.length > 0) {
-      const pw = contentWidth / 2 - 40;
-      const ph = 120;
-      const px = margin + 15;
-      const py = chartY + 40;
-      const padX = 10;
-      const padY = 10;
-      const innerW = pw - padX * 2;
-      const innerH = ph - padY * 2;
-
-      // grid lines
-      doc.setDrawColor(hexFromTailwind('outline-variant'));
-      doc.setLineWidth(0.5);
-      [2, 4, 6, 8, 10].forEach((v) => {
-        const y = py + innerH - (v / 10) * innerH;
-        doc.line(px, y, px + innerW, y);
-      });
-
-      // pain line
-      doc.setDrawColor(hexFromTailwind('tertiary'));
-      doc.setLineWidth(1.5);
-      const points = painHistory.map((p, i) => {
-        const x = px + padX + (i * innerW) / Math.max(painHistory.length - 1, 1);
-        const y = py + innerH - (p.pain / 10) * innerH;
-        return { x, y };
-      });
-      for (let i = 1; i < points.length; i++) {
-        doc.line(points[i - 1].x, points[i - 1].y, points[i].x, points[i].y);
-      }
-      points.forEach((pt) => {
-        doc.circle(pt.x, pt.y, 2, 'F');
-      });
-
-      // axis labels
-      doc.setTextColor(hexFromTailwind('on-surface-variant'));
-      setFontSize(7);
-      painHistory.forEach((p, i) => {
-        const x = px + padX + (i * innerW) / Math.max(painHistory.length - 1, 1);
-        doc.text(t(lang, 'dayN', { n: p.day }), x, py + innerH + 10, { align: 'center' });
-      });
-      doc.text('0', px - 6, py + innerH, { align: 'right' });
-      doc.text('10', px - 6, py, { align: 'right' });
-    }
-
-    // Pain summary
-    const painSummaryY = chartY + 175;
-    setText(hexFromTailwind('on-surface'));
-    setFontSize(9);
-    setFontBold(true);
-    doc.text(`Average: ${avgPain.toFixed(1)}/10`, margin + 15, painSummaryY);
-    setFontBold(false);
-    doc.setTextColor(hexFromTailwind('on-surface-variant'));
+    chartCard(margin, t(lang, 'aiPainTrend'), '#dc2626');
+    drawTrend(margin, (p) => p.pain, 10, [0, 5, 10], trendLabels, '#dc2626');
+    const painSummaryY = chartY + 196;
+    doc.setTextColor(INK);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
+    doc.text(`Average: ${avgPain.toFixed(1)}/10`, margin + 14, painSummaryY);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(INK_SOFT);
     doc.text(
       painChange >= 0 ? `Pain decreased by ${painChange.toFixed(1)} points from start` : `Pain increased by ${Math.abs(painChange).toFixed(1)} points`,
-      margin + 15,
-      painSummaryY + 10
+      margin + 14,
+      painSummaryY + 14
     );
 
     // ROM chart
-    const romX = margin + contentWidth / 2 + 10;
-    doc.setFillColor(hexFromTailwind('surface-container-lowest'));
-    doc.setDrawColor(hexFromTailwind('outline-variant'));
-    rr(romX, chartY, contentWidth / 2 - 10, 230, 6, 6, 'FS');
-
-    setText(hexFromTailwind('on-surface'));
-    setFontSize(11);
-    setFontBold(true);
-    doc.text(t(lang, 'aiRomTrend'), romX + 15, chartY + 22);
-
-    if (painHistory.length > 0) {
-      const pw = contentWidth / 2 - 40;
-      const ph = 120;
-      const px = romX + 15;
-      const py = chartY + 40;
-      const padX = 10;
-      const padY = 10;
-      const innerW = pw - padX * 2;
-      const innerH = ph - padY * 2;
-
-      doc.setDrawColor(hexFromTailwind('outline-variant'));
-      doc.setLineWidth(0.5);
-      [45, 70, 90, 110, 135].forEach((v) => {
-        const y = py + innerH - ((v - 40) / 95) * innerH;
-        doc.line(px, y, px + innerW, y);
-      });
-
-      doc.setDrawColor(hexFromTailwind('secondary'));
-      doc.setLineWidth(1.5);
-      const rpoints = painHistory.map((p, i) => {
-        const x = px + padX + (i * innerW) / Math.max(painHistory.length - 1, 1);
-        const y = py + innerH - ((p.rom - 40) / 95) * innerH;
-        return { x, y };
-      });
-      for (let i = 1; i < rpoints.length; i++) {
-        doc.line(rpoints[i - 1].x, rpoints[i - 1].y, rpoints[i].x, rpoints[i].y);
-      }
-      rpoints.forEach((pt) => {
-        doc.circle(pt.x, pt.y, 2, 'F');
-      });
-
-      doc.setTextColor(hexFromTailwind('on-surface-variant'));
-      setFontSize(7);
-      painHistory.forEach((p, i) => {
-        const x = px + padX + (i * innerW) / Math.max(painHistory.length - 1, 1);
-        doc.text(t(lang, 'dayN', { n: p.day }), x, py + innerH + 10, { align: 'center' });
-      });
-      doc.text('40°', px - 8, py + innerH, { align: 'right' });
-      doc.text('135°', px - 8, py, { align: 'right' });
-    }
-
-    const romSummaryY = chartY + 175;
-    setText(hexFromTailwind('on-surface'));
-    setFontSize(9);
-    setFontBold(true);
-    doc.text(`Gain: ${romGain >= 0 ? '+' : ''}${romGain}°`, romX + 15, romSummaryY);
-    setFontBold(false);
-    doc.setTextColor(hexFromTailwind('on-surface-variant'));
+    const romX = margin + chartW + 12;
+    chartCard(romX, t(lang, 'aiRomTrend'), TEAL);
+    drawTrend(romX, (p) => p.rom, 135, [45, 90, 135], trendLabels, TEAL);
+    doc.setTextColor(INK_SOFT);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7);
+    doc.text('°', romX + 13, chartY + 48, { align: 'right' });
+    const romSummaryY = chartY + 196;
+    doc.setTextColor(INK);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
+    doc.text(`Gain: ${romGain >= 0 ? '+' : ''}${romGain}°`, romX + 14, romSummaryY);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(INK_SOFT);
     doc.text(
       romGain >= 0 ? `Range of motion improved from ${firstRom}° to ${lastRom}°` : `Range of motion changed from ${firstRom}° to ${lastRom}°`,
-      romX + 15,
-      romSummaryY + 10
+      romX + 14,
+      romSummaryY + 14
     );
 
-    // Flexibility & adherence cards below charts
-    const cardsY = chartY + 260;
+    // Metric cards below charts
+    const cardsY = chartY + chartH + 16;
     const cards = [
-      { label: t(lang, 'aiFlexibility'), value: t(lang, 'dayStreakDays', { n: data.streak }), sub: 'Daily consistency', color: hexFromTailwind('surface-container-low') },
-      { label: t(lang, 'aiExercises'), value: `${exercisePct}%`, sub: `${completedCount} of ${exercises.length} complete`, color: hexFromTailwind('primary-fixed') },
-      { label: t(lang, 'aiMedAdherence'), value: `${medAdherence}%`, sub: `${medsTakenCount} of ${medsTotal} doses`, color: hexFromTailwind('secondary-container') },
-      { label: t(lang, 'aiDomainNeuro'), value: results.deltaAge <= 0 ? 'Stable' : 'Watch', sub: 'Nerve & vascular', color: results.deltaAge <= 0 ? hexFromTailwind('emerald') : hexFromTailwind('rose') },
+      { label: t(lang, 'aiFlexibility'), value: t(lang, 'dayStreakDays', { n: data.streak }), sub: 'Daily consistency', accent: TEAL },
+      { label: t(lang, 'aiExercises'), value: `${exercisePct}%`, sub: `${completedCount} of ${exercises.length} complete`, accent: '#0ea5e9' },
+      { label: t(lang, 'aiMedAdherence'), value: `${medAdherence}%`, sub: `${medsTakenCount} of ${medsTotal} doses`, accent: '#10b981' },
+      { label: t(lang, 'aiDomainNeuro'), value: results.deltaAge <= 0 ? 'Stable' : 'Watch', sub: 'Nerve & vascular', accent: results.deltaAge <= 0 ? '#10b981' : '#dc2626' },
     ];
-    const cardW = (contentWidth - 30) / 4;
+    const cardGap = 10;
+    const cardW = (contentWidth - cardGap * 3) / 4;
+    const cardH = 64;
     cards.forEach((c, i) => {
-      const x = margin + i * (cardW + 10);
-      doc.setFillColor(c.color);
-      rr(x, cardsY, cardW, 44, 5, 5, 'F');
-      doc.setTextColor(c.color === hexFromTailwind('surface-container-low') ? hexFromTailwind('on-surface-variant') : hexFromTailwind('on-primary'));
-      setFontSize(8);
-      setFontBold(true);
-      doc.text(c.label, x + 8, cardsY + 12);
-      setFontSize(13);
-      setFontBold(false);
-      doc.text(c.value, x + 8, cardsY + 24);
-      setFontSize(7);
-      doc.text(c.sub, x + 8, cardsY + 34);
+      const x = margin + i * (cardW + cardGap);
+      doc.setFillColor(CARD_BG); doc.setDrawColor(LINE); doc.setLineWidth(0.7);
+      rr(x, cardsY, cardW, cardH, 8, 8, 'FS');
+      doc.setFillColor(c.accent);
+      doc.circle(x + 16, cardsY + 16, 4, 'F');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(INK_SOFT);
+      doc.text(c.label.toUpperCase(), x + 26, cardsY + 19);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(INK);
+      doc.text(c.value, x + 12, cardsY + 38);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(INK_FAINT);
+      const subLines = wrapText(c.sub, cardW - 20, 7.5).slice(0, 2);
+      doc.text(subLines, x + 12, cardsY + 50);
     });
+    footer(2, 4);
 
     doc.addPage();
 
     // =====================================================
     // PAGE 3 — Biomarkers
     // =====================================================
-    setText(hexFromTailwind('primary'));
-    setFontSize(16);
-    setFontBold(true);
-    doc.text(t(lang, 'aiBiomarkers'), margin, 50);
-
-    setText(hexFromTailwind('on-surface-variant'));
-    setFontSize(9);
-    setFontBold(false);
-    doc.text(t(lang, 'aiBiomarkersSub'), margin, 64);
+    doc.setTextColor(TEAL_DARK);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(17);
+    doc.text(t(lang, 'aiBiomarkers'), margin, 54);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    doc.setTextColor(INK_SOFT);
+    doc.text(t(lang, 'aiBiomarkersSub'), margin, 70);
 
     // Build table rows per domain
     const domainGrouped = {};
@@ -584,15 +477,20 @@ export default function AIReportModal({
       });
     });
 
-    let tableY = 80;
+    let tableY = 88;
     Object.entries(domainGrouped).forEach(([key, entries]) => {
-      // Domain header
       const dom = entries[0];
-      setText(hexFromTailwind('primary'));
-      setFontSize(10);
-      setFontBold(true);
-      doc.text(dom.name, margin, tableY);
-      tableY += 10;
+      if (tableY > pageHeight - 120) {
+        footer(3, 4);
+        doc.addPage();
+        tableY = 48;
+      }
+      doc.setFillColor(TEAL_TINT_DARK);
+      rr(margin, tableY, contentWidth, 20, 4, 4, 'F');
+      doc.setTextColor(TEAL_DARK);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
+      doc.text(dom.name, margin + 10, tableY + 14);
+      tableY += 24;
 
       const tableData = entries.flatMap((e) =>
         e.bms.map((b) => {
@@ -611,25 +509,25 @@ export default function AIReportModal({
         head: [[t(lang, 'biomarkerIdLabel'), 'Value', 'Unit', 'Severity']],
         body: tableData,
         theme: 'plain',
-        styles: { fontSize: 8, cellPadding: 3, textColor: hexFromTailwind('on-surface') },
-        headStyles: { fillColor: hexFromTailwind('primary'), textColor: hexFromTailwind('on-primary'), fontSize: 8 },
-        alternateRowStyles: { fillColor: hexFromTailwind('surface-container-low') },
+        styles: { fontSize: 8.5, cellPadding: { top: 3, bottom: 3, left: 6, right: 6 }, textColor: INK, lineColor: LINE, lineWidth: 0.4 },
+        headStyles: { fillColor: TEAL_DARK, textColor: '#ffffff', fontSize: 8.5 },
+        alternateRowStyles: { fillColor: CARD_SOFT },
         margin: { left: margin, right: margin },
+        didParseCell: (data) => {
+          if (data.section === 'body' && data.column.index === 3) {
+            data.cell.styles.textColor = sevHex(String(data.cell.raw ?? ''));
+            data.cell.styles.fontStyle = 'bold';
+          }
+        },
       });
 
       const finalY = doc.lastAutoTable?.finalY ?? tableY + 40;
-      tableY = finalY + 14;
-
-      if (tableY > pageHeight - 80) {
-        doc.addPage();
-        tableY = 40;
-      }
+      tableY = finalY + 16;
     });
 
     // Severity legend
-    setText(hexFromTailwind('on-surface-variant'));
-    setFontSize(8);
-    setFontBold(false);
+    doc.setTextColor(INK_SOFT);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
     const legend = [
       { label: 'Normal', color: '#10b981' },
       { label: 'Mild', color: '#f59e0b' },
@@ -641,87 +539,71 @@ export default function AIReportModal({
     legend.forEach((l) => {
       doc.setFillColor(l.color);
       doc.circle(lx, tableY + 2, 3, 'F');
-      doc.setTextColor(hexFromTailwind('on-surface-variant'));
+      doc.setTextColor(INK_SOFT);
       doc.text(l.label, lx + 7, tableY + 4);
       lx += doc.getTextWidth(l.label) + 25;
     });
+    footer(3, 4);
 
     doc.addPage();
 
     // =====================================================
     // PAGE 4 — Recommendations
     // =====================================================
-    setText(hexFromTailwind('primary'));
-    setFontSize(16);
-    setFontBold(true);
-    doc.text(t(lang, 'aiRecommendations'), margin, 50);
-
-    setText(hexFromTailwind('on-surface-variant'));
-    setFontSize(9);
-    setFontBold(false);
-    doc.text(t(lang, 'aiRecommendationsSub'), margin, 64);
+    doc.setTextColor(TEAL_DARK);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(17);
+    doc.text(t(lang, 'aiRecommendations'), margin, 54);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    doc.setTextColor(INK_SOFT);
+    doc.text(t(lang, 'aiRecommendationsSub'), margin, 70);
 
     const recommendations = [
       {
         title: 'Continue daily mobility exercises',
         body: 'Your ROM is improving — keep doing your prescribed stretches and strength work 3–5x per week.',
-        icon: 'fitness_center',
       },
       {
         title: 'Keep medication on schedule',
         body: 'Adherence above 90% gives your body the support it needs to heal. Set daily reminders.',
-        icon: 'schedule',
       },
       {
         title: 'Track pain & ROM weekly',
         body: 'Logging pain and range of motion helps your care team adjust your plan.',
-        icon: 'monitoring',
       },
       {
         title: 'Review biomarkers with clinician',
         body: 'Bring this report to your next OPTM appointment for a clinical review.',
-        icon: 'science',
       },
     ];
 
     let recY = 90;
     recommendations.forEach((r, i) => {
-      doc.setFillColor(hexFromTailwind('surface-container-lowest'));
-      doc.setDrawColor(hexFromTailwind('outline-variant'));
-      rr(margin, recY, contentWidth, 56, 6, 6, 'FS');
+      const cardH = 64;
+      doc.setFillColor(CARD_BG); doc.setDrawColor(LINE); doc.setLineWidth(0.7);
+      rr(margin, recY, contentWidth, cardH, 8, 8, 'FS');
+      doc.setFillColor(TEAL);
+      doc.circle(margin + 22, recY + 22, 13, 'F');
+      doc.setTextColor('#ffffff');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(13);
+      doc.text(String(i + 1), margin + 22, recY + 27, { align: 'center' });
 
-      doc.setFillColor(hexFromTailwind('primary-fixed'));
-      doc.circle(margin + 18, recY + 18, 14, 'F');
-      doc.setTextColor(hexFromTailwind('on-primary-fixed'));
-      doc.setFontSize(16);
-      doc.text(r.icon, margin + 18, recY + 22, { align: 'center' });
+      doc.setTextColor(INK);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
+      doc.text(r.title, margin + 48, recY + 22);
 
-      setText(hexFromTailwind('on-surface'));
-      setFontSize(10);
-      setFontBold(true);
-      doc.text(r.title, margin + 42, recY + 16);
+      doc.setTextColor(INK_SOFT);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
+      const bodyLines = wrapText(r.body, contentWidth - 72, 9.5);
+      doc.text(bodyLines, margin + 48, recY + 36);
 
-      setText(hexFromTailwind('on-surface-variant'));
-      setFontSize(8.5);
-      setFontBold(false);
-      const bodyLines = wrapText(r.body, contentWidth - 70, 8.5);
-      doc.text(bodyLines, margin + 42, recY + 28);
-
-      recY += 70;
+      recY += cardH + 14;
     });
 
-    // Footer
-    const footerY = pageHeight - 60;
-    doc.setDrawColor(hexFromTailwind('outline-variant'));
-    doc.setLineWidth(0.5);
-    doc.line(margin, footerY, pageWidth - margin, footerY);
-
-    setText(hexFromTailwind('on-surface-variant'));
-    setFontSize(8);
-    setFontBold(false);
-    doc.text('OPTM Health Care — Precision Musculoskeletal & Pain Recovery', margin, footerY + 20);
-    doc.text('This report is generated from your personal treatment data stored on this device.', margin, footerY + 32);
-    doc.text('Share it with your care team for clinical review.', margin, footerY + 44);
+    // Footer note + footer
+    doc.setTextColor(INK_SOFT);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+    doc.text('This report is generated from your personal treatment data stored on this device. Share it with your care team for clinical review.', margin, recY + 8);
+    footer(4, 4);
 
     // Save — blob URL + anchor click (most reliable across mobile browsers)
     try {
@@ -856,10 +738,10 @@ export default function AIReportModal({
                         </p>
                         <p className="text-[11px] mt-1 text-on-surface-variant/70">{t(lang, 'bioAgeYears', { n: results.bioAge })}</p>
                       </div>
-                      <div className="p-3 rounded-xl bg-primary-fixed/10 border border-primary-fixed/20">
-                        <p className="text-[11px] uppercase tracking-wider text-on-primary-fixed-variant/70 font-semibold">Bio vs Chrono</p>
-                        <p className="text-headline-md font-bold text-on-primary">{data.chronoAge}</p>
-                        <p className="text-[11px] mt-1 text-on-primary/80">{t(lang, 'chronoAgeYears', { n: data.chronoAge })}</p>
+                      <div className="p-3 rounded-xl bg-surface-container-low border border-outline-variant/30">
+                        <p className="text-[11px] uppercase tracking-wider text-on-surface-variant/70 font-semibold">Bio vs Chrono</p>
+                        <p className="text-headline-md font-bold text-on-surface">{data.chronoAge}</p>
+                        <p className="text-[11px] mt-1 text-on-surface-variant/70">{t(lang, 'chronoAgeYears', { n: data.chronoAge })}</p>
                       </div>
                     </div>
                     <p className="mt-3 text-body-sm text-on-surface-variant leading-relaxed">

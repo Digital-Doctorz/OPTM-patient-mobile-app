@@ -549,6 +549,7 @@ const bn = {
   aiDomainSevere: 'তীব্র',
   aiDomainExtreme: 'অতিরিক্ত',
   day_Mon: 'সোম', day_Tue: 'মঙ্গল', day_Wed: 'বুধ', day_Thu: 'বৃহঃ', day_Fri: 'শুক্র', day_Sat: 'শনি', day_Sun: 'রবি',
+  pkg_twoLimbsDays: '{grade} - {limbs} - {duration}',
 };
 
 export const STRINGS = { en, hi, bn };
