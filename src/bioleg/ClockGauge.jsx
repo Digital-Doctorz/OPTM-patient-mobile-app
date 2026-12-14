@@ -5,14 +5,9 @@ import { t } from '../i18n';
 
 // Semicircular BioLeg health clock.
 // Mobile-first layout rules (verified at 320/360/390px):
-// - The SVG contains only shapes that are safe to scale: wedges, bands,
-//   tick marks + numbers, needles and the hub score. Nothing in the SVG
-//   is allowed near the bottom-center of the dial, where the 40/50 decade
-//   ticks live — that zone is structurally collision-prone.
+// - The SVG uses safe shapes: wedges, bands, tick marks + numbers, needles.
 // - All age values (bio age, chrono age, scale caption) are rendered as
-//   HTML below the dial at native font size, so they can never overlap,
-//   clip, or shrink below readability on small phones.
-// - Hub text is sized to fit strictly inside the hub ring.
+//   HTML below the dial at native font size for perfect readability.
 
 const CX = 320;
 const CY = 232;
@@ -61,10 +56,10 @@ function needlePath(deg, len, half = 5) {
 }
 
 export function ClockGauge({ model, calcResult, lang = 'en' }) {
-  if (!model || !calcResult) return null;
-
   const [openModal, setOpenModal] = useState(false);
   const [selectedBm, setSelectedBm] = useState(null);
+
+  if (!model || !calcResult) return null;
 
   const domains = model.domains || [];
   const numDomains = domains.length || 1;
@@ -98,7 +93,7 @@ export function ClockGauge({ model, calcResult, lang = 'en' }) {
   return (
     <div className="w-full relative">
       <svg
-        viewBox="0 0 640 475"
+        viewBox="68 24 496 448"
         role="img"
         aria-label="BioLeg biological age clock"
         className="w-full h-auto block select-none"
@@ -148,22 +143,33 @@ export function ClockGauge({ model, calcResult, lang = 'en' }) {
         {m0 < m1 && <polygon points={poly(rOB, rIB, ageDeg(m0), ageDeg(m1))} fill={CLOCK_MAROON} />}
         {r0 < r1 && <polygon points={poly(rOB, rIB, ageDeg(r0), ageDeg(r1))} fill={CLOCK_EXTREME} />}
 
-        {/* Decade ticks — labels sit on their own radius (rOB+34) with clear
-            space around every label; viewBox height reserves room below 50. */}
+        {/* Decade ticks */}
         {[20, 30, 40, 50, 60, 70, 80].map((a) => {
           const d = ageDeg(a);
           const p1 = pt(rOB, d);
-          const p2 = pt(rOB + 10, d);
-          const t = pt(rOB + 36, d);
+          const p2 = pt(rOB + 12, d);
+          const t = pt(rOB + 36, d); // Restored slightly larger radius to ensure text halo clearance
           return (
             <g key={`tick_${a}`}>
               <line x1={p1[0].toFixed(1)} y1={p1[1].toFixed(1)} x2={p2[0].toFixed(1)} y2={p2[1].toFixed(1)} stroke="#47616e" strokeWidth="2.5" />
-              <text x={t[0].toFixed(1)} y={t[1].toFixed(1)} textAnchor="middle" dy="0.35em" fontSize="20" fontWeight="800" fill="#47616e">
+              <text
+                x={t[0].toFixed(1)} y={t[1].toFixed(1)} textAnchor="middle" dy="0.35em" fontSize="24" fontWeight="800" fill="#33505c"
+                style={{ paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 4, strokeLinejoin: 'round' }}
+              >
                 {a}
               </text>
             </g>
           );
         })}
+        {/* Endpoint label */}
+        <text
+          x={pt(rOB + 36, ageDeg(AMAX))[0].toFixed(1)}
+          y={pt(rOB + 36, ageDeg(AMAX))[1].toFixed(1)}
+          textAnchor="middle" dy="0.35em" fontSize="24" fontWeight="800" fill="#33505c"
+          style={{ paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 4, strokeLinejoin: 'round' }}
+        >
+          {AMAX}
+        </text>
 
         {/* Chronological age marker */}
         <line
@@ -186,9 +192,10 @@ export function ClockGauge({ model, calcResult, lang = 'en' }) {
           strokeWidth="3.5"
         />
 
-        {/* Minute hand: dominant domain. Hour hand: bio age. */}
-        <polygon points={needlePath(dominantMidDeg, 108)} fill={CLOCK_NEEDLE} />
-        <polygon points={needlePath(bioDeg, 132)} fill={CLOCK_NEEDLE} />
+        {/* Minute hand: dominant domain. Hour hand: bio age (kept short of the
+            wedge labels at r=146 so the needle never strikes through text). */}
+        <polygon points={needlePath(dominantMidDeg, 104)} fill={CLOCK_NEEDLE} />
+        <polygon points={needlePath(bioDeg, 126)} fill={CLOCK_NEEDLE} />
 
         {/* Center hub — every line sized to fit inside the ring */}
         <circle cx={CX} cy={CY} r={HUBR} fill="#ffffff" stroke={hubColor} strokeWidth="10" />

@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useMemo, useState, useEffect } from 'react';
+﻿import React, { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import { t, loadLanguage, saveLanguage, LANGS } from './i18n';
 
 import { ClockGauge as BioLegClockGauge } from './bioleg/ClockGauge';
@@ -13,6 +13,73 @@ import {
 } from './storage';
 
 const defaultBiomarkers = defaultBiomarkersFromModel(BIOLEG_MODEL);
+
+function videoSrc(fileName) {
+  return `${import.meta.env.BASE_URL}videos/${fileName}`;
+}
+
+function HowToApplyVideo({ video, hint }) {
+  const videoRef = useRef(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [hasError, setHasError] = useState(false);
+
+  const togglePlayback = async () => {
+    const element = videoRef.current;
+    if (!element) return;
+    if (element.paused) {
+      try {
+        await element.play();
+      } catch {
+        setHasError(true);
+      }
+    } else {
+      element.pause();
+    }
+  };
+
+  return (
+    <div className="glass-card rounded-2xl overflow-hidden flex flex-col">
+          <div className="relative aspect-[9/16] max-h-[520px] w-full overflow-hidden bg-black">
+        <video
+          ref={videoRef}
+          src={video.src}
+          className="absolute inset-0 h-full w-full object-contain"
+          poster={video.thumbnail}
+          playsInline
+          preload="metadata"
+          controls
+          onPlay={() => { setIsPlaying(true); setHasError(false); }}
+          onPause={() => setIsPlaying(false)}
+          onEnded={() => setIsPlaying(false)}
+          onError={() => setHasError(true)}
+        />
+        {!isPlaying && (
+          <>
+            <button
+              type="button"
+              onClick={togglePlayback}
+              aria-label={video.title}
+              className="absolute inset-0 flex items-center justify-center bg-black/40 transition-colors hover:bg-black/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+            >
+              <span className="flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-black/50 shadow-lg backdrop-blur-sm">
+                <Icon name="play_arrow" size={32} fill={1} className="text-white" />
+              </span>
+            </button>
+            <span className="pointer-events-none absolute bottom-2 left-2 max-w-[calc(100%-1rem)] truncate rounded bg-black/60 px-2 py-0.5 text-xs font-bold text-white">
+              {video.title}
+            </span>
+          </>
+        )}
+      </div>
+      <div className="p-3">
+        <p className="text-label-lg font-medium text-on-surface">{video.title}</p>
+        <p className="mt-1 text-body-sm text-on-surface-variant" role={hasError ? 'alert' : undefined}>
+          {hasError ? `${video.title} — video unavailable` : hint}
+        </p>
+      </div>
+    </div>
+  );
+}
 
 function pkgLimbsLabel(lang, pkg) {
   return pkg.limbs.toLowerCase().includes('four') ? t(lang, 'fourLimbs') : t(lang, 'twoLimbs');
@@ -1162,51 +1229,22 @@ function MedsPage({ data, onUpdateData, navTo, lang = 'en' }) {
             <Icon name="play_circle" size={20} fill={1} />
           </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {[
             {
               id: 'knee-relief',
               title: t(lang, 'vid1Title'),
-              src: '/videos/knee-relief.mp4',
+              src: videoSrc('knee-relief.mp4'),
               thumbnail: 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=400&q=70&auto=format&fit=crop',
             },
             {
               id: 'leg-massage',
               title: t(lang, 'vid2Title'),
-              src: '/videos/leg-massage.mp4',
+              src: videoSrc('leg-massage.mp4'),
               thumbnail: 'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?w=400&q=70&auto=format&fit=crop',
             },
           ].map((video) => (
-            <div key={video.id} className="glass-card rounded-2xl overflow-hidden flex flex-col">
-              <div className="relative aspect-video overflow-hidden bg-surface-container-low">
-                <video
-                  src={video.src}
-                  className="absolute inset-0 w-full h-full object-cover opacity-0 transition-opacity duration-300"
-                  poster={video.thumbnail}
-                  playsInline
-                  muted
-                  preload="metadata"
-                />
-                <div className="absolute inset-0 flex items-center justify-center bg-black/40 hover:bg-black/20 transition-all duration-300 cursor-pointer group" onClick={(e) => {
-                  e.preventDefault();
-                  const v = e.currentTarget.parentElement.querySelector('video');
-                  if (v) { v.paused ? v.play() : v.pause(); }
-                }}>
-                  <div className="w-14 h-14 rounded-full bg-black/50 backdrop-blur-sm flex items-center justify-center group-hover:scale-105 transition-transform shadow-lg border border-white/20">
-                    <Icon name="play_arrow" size={32} fill={1} className="text-white" />
-                  </div>
-                </div>
-                <div className="absolute bottom-2 left-2 right-2 flex justify-between items-end p-2 pointer-events-none">
-                  <span className="text-xs font-bold text-white bg-black/60 px-2 py-0.5 rounded text-center pointer-events-auto">
-                    {video.title}
-                  </span>
-                </div>
-              </div>
-              <div className="p-3">
-                <p className="text-label-lg text-on-surface font-medium">{video.title}</p>
-                <p className="text-body-sm text-on-surface-variant mt-1">{t(lang, 'tapPlayPause')}</p>
-              </div>
-            </div>
+            <HowToApplyVideo key={video.id} video={video} hint={t(lang, 'tapPlayPause')} />
           ))}
         </div>
         <div className="rounded-xl bg-secondary-container/50 p-3 border border-secondary-container/30">
