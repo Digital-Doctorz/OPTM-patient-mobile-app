@@ -47,7 +47,12 @@ const round = (n, p = 2) => Math.round(n * 10 ** p) / 10 ** p;
 export function biomarkerValuesToMap(biomarkers = []) {
   const map = {};
   biomarkers.forEach((b) => {
-    if (b && b.id !== undefined) map[b.id] = Number(b.value);
+    if (b && b.id !== undefined) {
+      const v = Number(b.value);
+      // Treat null, undefined, or non-finite as missing so the calculator
+      // substitutes bm.mean instead of skewing Z-scores with 0.
+      map[b.id] = Number.isFinite(v) ? v : undefined;
+    }
   });
   return map;
 }

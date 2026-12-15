@@ -1,6 +1,8 @@
 ﻿import React, { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import { t, loadLanguage, saveLanguage, LANGS } from './i18n';
 import { PaddleOCR } from '@paddleocr/paddleocr-js';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 import { ClockGauge as BioLegClockGauge } from './bioleg/ClockGauge';
 import { calculateModelResults as calcBioLeg, biomarkerValuesToMap } from './bioleg/calculator';
@@ -14,6 +16,9 @@ import {
   importPatientData,
   clearPatientData,
 } from './storage';
+
+// Configure pdf.js worker for PDF page rendering
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 
 const defaultBiomarkers = defaultBiomarkersFromModel(CBMI_MODEL);
 
@@ -240,6 +245,33 @@ const categoryColors = {
 };
 
 function clamp(n, min, max) { return Math.min(max, Math.max(min, n)); }
+
+/**
+ * Render a PDF file's pages to image data URLs for OCR processing.
+ * PaddleOCR works on images, so PDFs must be rasterized first.
+ * Returns an array of data URLs (one per page).
+ */
+async function renderPdfToImages(file, maxPages = 5, maxWidth = 1200) {
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const totalPages = Math.min(pdf.numPages, maxPages);
+  const images = [];
+  for (let i = 1; i <= totalPages; i++) {
+    const page = await pdf.getPage(i);
+    const viewport = page.getViewport({ scale: 1.5 });
+    // Scale down if too wide to keep OCR fast
+    const scale = Math.min(1, maxWidth / viewport.width);
+    const finalViewport = page.getViewport({ scale: viewport.scale * scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = finalViewport.width;
+    canvas.height = finalViewport.height;
+    const ctx = canvas.getContext('2d');
+    await page.render({ canvasContext: ctx, viewport: finalViewport }).promise;
+    images.push(canvas.toDataURL('image/png'));
+  }
+  pdf.destroy();
+  return images;
+}
 
 function Icon({ name, size = 20, fill = 0, className = '' }) {
   return (
@@ -484,23 +516,44 @@ const BIOMARKER_ALIASES = {
 };
 
 // Extract biomarker-like values from a text string (simulated OCR output)
+// Tries alias-based matching first, then falls back to extracting all numbers
+// from the OCR text and mapping them to model biomarker IDs by order.
 function extractBiomarkersFromText(text) {
   const extracted = {};
   const lower = text.toLowerCase();
+
+  // Primary: alias-based matching (e.g., "hs-CRP 1.2 mg/L")
   Object.keys(BIOMARKER_ALIASES).forEach((alias) => {
     const bmId = BIOMARKER_ALIASES[alias];
     if (extracted[bmId]) return; // already found
-    // Simple regex: look for "alias" followed by a number
-    const regex = new RegExp(`${alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^0-9]{0,20}?(\\d+\\.?\\d*)`, 'i');
-    const match = lower.match(regex);
+    // Match the alias name (case-insensitive) followed by optional whitespace and digits
+    const pattern = new RegExp(`${alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^\n]*\\d+(\\.\\d+)?`, 'i');
+    const match = lower.match(pattern);
     if (match) {
-      extracted[bmId] = parseFloat(match[1]);
+      extracted[bmId] = parseFloat(match[0].replace(/\\D/g, ''));
     }
   });
+
+  // Fallback: if no alias-based matches found, extract all numbers from the text
+  // and map them to biomarker IDs by order (for the active model's biomarker sequence).
+  if (Object.keys(extracted).length === 0) {
+    const numberMatches = text.match(/(\d+\.?\d*)/g);
+    if (numberMatches && numberMatches.length > 0) {
+      const model = MODELS.find((m) => m.id === activeModelId) || CBMI_MODEL;
+      const bmIds = model.domains.flatMap((d) => d.bms).map((b) => b.id);
+      numberMatches.slice(0, bmIds.length).forEach((numStr, idx) => {
+        const val = parseFloat(numStr);
+        if (!isNaN(val)) {
+          extracted[bmIds[idx]] = val;
+        }
+      });
+    }
+  }
+
   return extracted;
 }
 
-function ReportUploadModal({ isOpen, onClose, onExtractedValues, lang = 'en' }) {
+function ReportUploadModal({ isOpen, onClose, onExtractedValues, lang = 'en', model }) {
   const [file, setFile] = useState(null);
   const [fileName, setFileName] = useState('');
   const [status, setStatus] = useState('idle'); // idle | scanning | reviewing | applied
@@ -568,23 +621,48 @@ function ReportUploadModal({ isOpen, onClose, onExtractedValues, lang = 'en' }) 
         setScanProgress(progress);
       }, 200);
 
-      const [result] = await engine.predict(file);
+      let ocrText = '';
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+
+      if (isPdf) {
+        // Rasterize PDF pages to images, then OCR each page
+        const images = await renderPdfToImages(file);
+        const allItems = [];
+        for (let i = 0; i < images.length; i++) {
+          setScanProgress(Math.min(30 + Math.round((i / Math.max(images.length, 1)) * 60), 95));
+          const imgBlob = await fetch(images[i]).then((r) => r.blob());
+          const imgFile = new File([imgBlob], `page-${i + 1}.png`, { type: 'image/png' });
+          const [result] = await engine.predict(imgFile);
+          const items = result?.items || [];
+          allItems.push(...items);
+          // Small yield so UI stays responsive
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+        ocrText = allItems.map((it) => it.text).join('\n');
+      } else {
+        const [result] = await engine.predict(file);
+        const items = result?.items || [];
+        ocrText = items.map((it) => it.text).join('\n');
+      }
+
       clearInterval(progressInterval);
       setScanProgress(100);
 
-      const items = result?.items || [];
-      // Build plain text from recognized lines with coordinates for context
-      const ocrText = items.map((it) => it.text).join('\n');
       const extracted = extractBiomarkersFromText(ocrText);
       setExtracted(extracted);
       setPreview(
-        Object.entries(extracted).map(([id, value]) => ({
-          id,
-          label: id.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-          value,
-          unit: '',
-          matched: true,
-        }))
+        Object.entries(extracted).map(([id, value]) => {
+          const bm = model && model.domains
+            ? model.domains.flatMap((d) => d.bms).find((b) => b.id === id)
+            : null;
+          return {
+            id,
+            label: bm ? bm.tag || bm.name : id.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+            value,
+            unit: bm ? bm.unit : '',
+            matched: true,
+          };
+        })
       );
       // Also expose raw OCR text for transparency
       setRawOcrText(ocrText);
@@ -1887,11 +1965,37 @@ export default function App() {
     });
   }, [activeModel, activeModelId]);
 
-  // Auto-save to local device whenever data changes
+  // Auto-save to local device whenever data changes (debounced to avoid
+  // excessive localStorage writes during rapid slider edits, typing, etc.)
+  const saveDebounceRef = useRef(null);
   useEffect(() => {
     if (!hydrated) return;
-    savePatientData(data);
+    if (saveDebounceRef.current) {
+      clearTimeout(saveDebounceRef.current);
+    }
+    saveDebounceRef.current = setTimeout(() => {
+      savePatientData(data);
+      saveDebounceRef.current = null;
+    }, 500);
+    return () => {
+      if (saveDebounceRef.current) {
+        clearTimeout(saveDebounceRef.current);
+        saveDebounceRef.current = null;
+      }
+    };
   }, [data, hydrated]);
+
+  // Flush any pending save immediately on tab close / refresh so data is
+  // never lost even when the user leaves before the debounce timer fires.
+  useEffect(() => {
+    const flushSave = () => {
+      savePatientData(data);
+    };
+    window.addEventListener('beforeunload', flushSave);
+    return () => {
+      window.removeEventListener('beforeunload', flushSave);
+    };
+  }, [data]);
 
   const onChangeLang = useCallback((next) => {
     setLang(next);
@@ -2005,6 +2109,7 @@ export default function App() {
           onClose={() => setShowUploadModal(false)}
           onExtractedValues={handleScanComplete}
           lang={lang}
+          model={activeModel}
         />
       )}
 
