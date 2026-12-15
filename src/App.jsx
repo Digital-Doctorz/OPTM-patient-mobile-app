@@ -21,6 +21,7 @@ import {
 import { signIn, signUp, logOut } from './firebase';
 import { savePatientData as saveLocalData } from './storage';
 import { Icon } from './components/Icon';
+import { InstallAppButton } from './components/InstallAppButton';
 
 // Configure pdf.js worker for PDF page rendering
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
@@ -1002,6 +1003,7 @@ function DashboardPage({ data, navTo, lang = 'en', activeModel, handleModelChang
             <span className="text-[11px] font-semibold tracking-wide text-teal-950/80">{t(lang, 'optmHealthcare')}</span>
           </div>
           <div className="flex items-center gap-2">
+            <InstallAppButton lang={lang} />
             <button
               onClick={handleScan}
               className="p-1.5 rounded-full bg-surface-container-low text-on-surface-variant border border-surface-variant hover:bg-surface-container-low/80 transition-all"
@@ -1429,8 +1431,8 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
       </section>
 
       <section className="grid grid-cols-3 gap-1.5 min-[360px]:gap-2">
-        <StatPill icon="healing" iconClass="bg-tertiary-fixed text-on-tertiary-fixed-variant" value={stats.avgPain} label={t(lang, 'avgPain')} />
-        <StatPill icon="accessibility_new" iconClass="bg-primary-fixed text-on-primary-fixed-variant" value={stats.romGain} label={t(lang, 'romGain')} />
+        <StatPill icon="healing" iconClass="bg-tertiary-fixed text-on-tertiary-fixed-variant" value={rangeConfig.avgPain} label={t(lang, 'avgPain')} />
+        <StatPill icon="accessibility_new" iconClass="bg-primary-fixed text-on-primary-fixed-variant" value={rangeConfig.romGain} label={t(lang, 'romGain')} />
         <StatPill icon="local_fire_department" iconClass="bg-secondary-container text-on-secondary-container" value={t(lang, 'streakDays', { n: data.streak })} label={t(lang, 'dayStreak')} />
       </section>
 
