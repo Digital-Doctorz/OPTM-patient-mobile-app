@@ -19,6 +19,7 @@ import {
   onAuthState,
 } from './firestoreStorage';
 import { auth, signIn, signUp, logOut } from './firebase';
+import { savePatientData as saveLocalData } from './storage';
 
 // Configure pdf.js worker for PDF page rendering
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
@@ -236,6 +237,7 @@ const defaultData = {
     { day: 'Sun', pain: 2, rom: 74 },
   ],
   notes: '',
+  dailyLog: {},
   lastCheckIn: null,
 };
 
@@ -248,6 +250,87 @@ const categoryColors = {
 };
 
 function clamp(n, min, max) { return Math.min(max, Math.max(min, n)); }
+
+// --- Daily-entry helpers ---------------------------------------------------
+// All daily tracking is keyed by a local calendar date ('YYYY-MM-DD') so a
+// patient gets exactly one log entry per day and repeat saves overwrite
+// (never duplicate) that day's entry.
+
+function todayKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function shiftDateKey(key, deltaDays) {
+  const [y, mo, da] = key.split('-').map(Number);
+  const dt = new Date(y, mo - 1, da);
+  dt.setDate(dt.getDate() + deltaDays);
+  return todayKey(dt);
+}
+
+// Consecutive days with a dailyLog entry, ending today (or yesterday if
+// today hasn't been logged yet). Derived purely from the log, so it can
+// never drift from the actual recorded entries.
+function computeStreak(dailyLog) {
+  if (!dailyLog || typeof dailyLog !== 'object') return 0;
+  const keys = Object.keys(dailyLog).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+  if (keys.length === 0) return 0;
+  let cursor = keys[keys.length - 1];
+  const today = todayKey();
+  if (cursor !== today && shiftDateKey(cursor, 1) !== today) return 0;
+  let streak = 0;
+  while (dailyLog[cursor]) {
+    streak += 1;
+    cursor = shiftDateKey(cursor, -1);
+  }
+  return streak;
+}
+
+// Recovery day = days elapsed since the first logged entry (min 1 once an
+// entry exists). Falls back to the stored recoveryDay when no entries yet.
+function computeRecoveryDay(dailyLog, fallback) {
+  if (!dailyLog || typeof dailyLog !== 'object') return fallback;
+  const keys = Object.keys(dailyLog).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+  if (keys.length === 0) return fallback;
+  const [y1, m1, d1] = keys[0].split('-').map(Number);
+  const [y2, m2, d2] = todayKey().split('-').map(Number);
+  const diff = Math.round((new Date(y2, m2 - 1, d2) - new Date(y1, m1 - 1, d1)) / 86400000);
+  return Math.max(1, diff + 1);
+}
+
+// Build today's dailyLog snapshot from the latest patient data. Called on
+// every daily-relevant update (pain, notes, exercises, meds) so the stored
+// entry always reflects the latest values for today, whichever control the
+// patient used last. One entry per day — idempotent on repeat saves.
+function buildDailyEntry(data) {
+  const exercises = data.exercises || [];
+  const meds = data.medications || [];
+  const exDone = exercises.filter((e) => e.completed).length;
+  const medsTaken = meds.filter((m) => m.taken).length;
+  return {
+    painScore: typeof data.painScore === 'number' ? data.painScore : null,
+    notes: data.notes || '',
+    exercisesDone: exDone,
+    exercisesTotal: exercises.length,
+    medsTaken,
+    medsTotal: meds.length,
+    bioAge: typeof data.bioAge === 'number' ? Math.round(data.bioAge * 10) / 10 : null,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function withDailySnapshot(next) {
+  const key = todayKey();
+  const dailyLog = { ...(next.dailyLog && typeof next.dailyLog === 'object' ? next.dailyLog : {}) };
+  dailyLog[key] = buildDailyEntry(next);
+  next.dailyLog = dailyLog;
+  next.lastCheckIn = key;
+  next.streak = computeStreak(dailyLog);
+  next.recoveryDay = computeRecoveryDay(dailyLog, next.recoveryDay);
+  return next;
+}
 
 /**
  * Render a PDF file's pages to image data URLs for OCR processing.
@@ -1096,12 +1179,30 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
   const [saved, setSaved] = useState(false);
   const [showEditPanel, setShowEditPanel] = useState(false);
 
-  const rangeConfig = {
-    '7d': { avgPain: 2.4, romGain: '+14°' },
-    '30d': { avgPain: 3.1, romGain: '+22°' },
-    '90d': { avgPain: 4.2, romGain: '+31°' },
-  };
-  const stats = rangeConfig[range];
+  // Range stats are computed from the patient's own dailyLog entries
+  // (keyed by calendar date), never hardcoded. With no entries in range,
+  // fall back to the currently displayed pain score.
+  const rangeConfig = useMemo(() => {
+    const days = { '7d': 7, '30d': 30, '90d': 90 }[range] || 7;
+    const log = data.dailyLog && typeof data.dailyLog === 'object' ? data.dailyLog : {};
+    const cutoff = shiftDateKey(todayKey(), -(days - 1));
+    const entries = Object.entries(log)
+      .filter(([k, v]) => k >= cutoff && v && typeof v.painScore === 'number')
+      .sort(([a], [b]) => (a < b ? -1 : 1));
+    if (entries.length === 0) {
+      return { avgPain: (typeof data.painScore === 'number' ? data.painScore : 0).toFixed(1), romGain: '—°', loggedDays: 0 };
+    }
+    const avg = entries.reduce((s, [, v]) => s + v.painScore, 0) / entries.length;
+    // ROM is derived per entry exactly as the check-in derives it, so the
+    // gain is the change between the first and last logged day in range.
+    const romOf = (pain) => Math.min(135, Math.max(40, 70 + Math.floor((10 - pain) * 6)));
+    const gain = romOf(entries[entries.length - 1][1].painScore) - romOf(entries[0][1].painScore);
+    return {
+      avgPain: avg.toFixed(1),
+      romGain: `${gain >= 0 ? '+' : ''}${gain}°`,
+      loggedDays: entries.length,
+    };
+  }, [range, data.dailyLog, data.painScore]);
 
   const painMeta = useMemo(() => {
     const v = Number(painVal);
@@ -1111,7 +1212,21 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
     return { label: t(lang, 'painSevere'), badge: 'bg-tertiary-fixed text-on-tertiary-fixed-variant' };
   }, [painVal, lang]);
 
-  const chartPoints = data.painHistory || [];
+  // Chart reads the most recent 14 daily entries (from painHistory, keyed
+  // by date `id`) sorted chronologically — never the oldest entries, and
+  // never duplicate weekday keys.
+  const chartPoints = useMemo(() => {
+    const history = Array.isArray(data.painHistory) ? data.painHistory : [];
+    const withIds = history.map((p, i) => ({
+      ...p,
+      id: p.id || `seed-${i}`,
+      dayKey: p.id && /^\d{4}-\d{2}-\d{2}$/.test(p.id) ? p.id : `seed-${i}`,
+    }));
+    const real = withIds.filter((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.dayKey)).sort((a, b) => (a.dayKey < b.dayKey ? -1 : 1));
+    const last14 = real.slice(-14);
+    if (last14.length > 0) return last14;
+    return withIds.slice(-14);
+  }, [data.painHistory]);
   const width = 320;
   const height = 140;
   const padX = 24;
@@ -1125,22 +1240,43 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
   const romPath = chartPoints.map((p, i) => `${i === 0 ? 'M' : 'L'} ${xFor(i).toFixed(1)} ${yRom(p.rom).toFixed(1)}`).join(' ');
   const romArea = `${romPath} L ${xFor(chartPoints.length - 1).toFixed(1)} ${(height - padY).toFixed(1)} L ${xFor(0).toFixed(1)} ${(height - padY).toFixed(1)} Z`;
 
+  // Keep the slider and notes box in sync with persisted data (patient
+  // switch, reload) instead of freezing their first-render values.
+  useEffect(() => { setPainVal(data.painScore ?? 0); }, [data.painScore]);
+  useEffect(() => { setNote(data.notes || ''); }, [data.notes]);
+
+  // Notes auto-save (debounced): typing persists to data immediately, so a
+  // note is never lost just because "Save check-in" wasn't tapped.
+  const noteDebounceRef = useRef(null);
+  const handleNoteChange = (value) => {
+    setNote(value);
+    if (noteDebounceRef.current) clearTimeout(noteDebounceRef.current);
+    noteDebounceRef.current = setTimeout(() => {
+      onUpdateData({ notes: value });
+    }, 600);
+  };
+  useEffect(() => () => { if (noteDebounceRef.current) clearTimeout(noteDebounceRef.current); }, []);
+
   const saveCheckin = () => {
-    const today = new Date().toISOString().slice(0, 10);
-    const nextHistory = [...chartPoints];
-    const existing = nextHistory.find((p) => p.id === today);
-    if (existing) {
-      existing.pain = Number(painVal);
-      existing.rom = Math.min(135, Math.max(40, 70 + Math.floor((10 - Number(painVal)) * 6)));
+    const today = todayKey();
+    // Build from the full stored history (not the chart's last-14 view) so
+    // older entries are never dropped, and dedupe by today's date id.
+    const fullHistory = Array.isArray(data.painHistory) ? data.painHistory : [];
+    const rom = Math.min(135, Math.max(40, 70 + Math.floor((10 - Number(painVal)) * 6)));
+    const nextHistory = [...fullHistory];
+    const existingIdx = nextHistory.findIndex((p) => p.id === today);
+    if (existingIdx >= 0) {
+      nextHistory[existingIdx] = { ...nextHistory[existingIdx], pain: Number(painVal), rom };
     } else {
-      nextHistory.push({ id: today, day: new Date().toLocaleDateString(undefined, { weekday: 'short' }), pain: Number(painVal), rom: Math.min(135, Math.max(40, 70 + Math.floor((10 - Number(painVal)) * 6))) });
+      nextHistory.push({ id: today, day: new Date().toLocaleDateString(undefined, { weekday: 'short' }), pain: Number(painVal), rom });
     }
+    // One entry per day; streak/recoveryDay are recomputed from dailyLog
+    // inside onUpdateData, so repeat saves today never inflate the streak.
     onUpdateData({
       painScore: Number(painVal),
       painHistory: nextHistory,
       notes: note,
       lastCheckIn: today,
-      streak: data.streak + 1,
     });
     setSaved(true);
     window.setTimeout(() => setSaved(false), 1800);
@@ -1293,7 +1429,7 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
 
       <section className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1 bg-surface-container-low p-1 rounded-full shadow-sm">
-          {Object.keys(rangeConfig).map((r) => (
+          {['7d', '30d', '90d'].map((r) => (
             <button key={r} onClick={() => setRange(r)} className={`px-3 py-1.5 rounded-full text-label-md transition-all duration-200 ${range === r ? 'bg-primary text-on-primary shadow-sm' : 'text-on-surface-variant hover:text-on-surface'}`}>
               {r}
             </button>
@@ -1338,7 +1474,7 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
             <path d={romPath} fill="none" stroke="#006b5f" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
             <path d={painPath} fill="none" stroke="#69001c" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="5 4" />
             {chartPoints.map((p, i) => (
-              <g key={p.day}>
+              <g key={p.id}>
                 <circle cx={xFor(i)} cy={yRom(p.rom)} r="3.5" fill="#006b5f" stroke="#fff" strokeWidth="1.5" />
                 <circle cx={xFor(i)} cy={yPain(p.pain)} r="3.5" fill="#69001c" stroke="#fff" strokeWidth="1.5" />
               </g>
@@ -1346,7 +1482,7 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
           </svg>
           <div className="flex flex-wrap justify-between gap-x-1 px-1 pt-1 text-label-sm text-on-surface-variant">
             {chartPoints.map((p) => (
-              <span key={p.day} className="whitespace-nowrap">{`day_${p.day}` && t(lang, `day_${p.day}`) ? t(lang, `day_${p.day}`) : p.day}</span>
+              <span key={p.id} className="whitespace-nowrap">{p.id && /^\d{4}-\d{2}-\d{2}$/.test(p.id) ? p.id.slice(5) : t(lang, `day_${p.day}`) !== `day_${p.day}` ? t(lang, `day_${p.day}`) : p.day}</span>
             ))}
           </div>
         </div>
@@ -1390,13 +1526,13 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
           {['noteTag1', 'noteTag2', 'noteTag3', 'noteTag4'].map((tagKey) => {
             const tag = t(lang, tagKey);
             return (
-              <button key={tagKey} onClick={() => setNote((n) => (n.includes(tag) ? n : `${n} ${tag}.`))} className={`px-2.5 py-1 rounded-full text-label-sm transition-all duration-200 ${note.includes(tag) ? 'bg-secondary-container text-on-secondary-container shadow-sm' : 'bg-white/60 border border-surface-variant/40 text-on-surface-variant hover:bg-secondary-container hover:text-on-secondary-container hover:shadow-sm'}`}>
+              <button key={tagKey} onClick={() => handleNoteChange(note.includes(tag) ? note : `${note} ${tag}.`)} className={`px-2.5 py-1 rounded-full text-label-sm transition-all duration-200 ${note.includes(tag) ? 'bg-secondary-container text-on-secondary-container shadow-sm' : 'bg-white/60 border border-surface-variant/40 text-on-surface-variant hover:bg-secondary-container hover:text-on-secondary-container hover:shadow-sm'}`}>
                 {tag}
               </button>
             );
           })}
         </div>
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={t(lang, 'notesPlaceholder')} rows={3} className="w-full rounded-[20px] bg-white/60 border border-surface-variant/30 p-3 text-body-md text-on-surface placeholder:text-on-surface-variant/70 outline-none focus:ring-2 focus:ring-primary/20 transition-all" />
+        <textarea value={note} onChange={(e) => handleNoteChange(e.target.value)} placeholder={t(lang, 'notesPlaceholder')} aria-label={t(lang, 'recoveryNotes')} rows={3} className="w-full rounded-[20px] bg-white/60 border border-surface-variant/30 p-3 text-body-md text-on-surface placeholder:text-on-surface-variant/70 outline-none focus:ring-2 focus:ring-primary/20 transition-all" />
       </GlassCard>
 
       {/* BioLeg Edit Data Panel — dropdown below the clock */}
@@ -1798,14 +1934,57 @@ function MedsPage({ data, onUpdateData, navTo, lang = 'en', activeModel, handleM
   );
 }
 
-function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, activeModel, handleModelChange, setShowAIReportModal, user, onSignOut, patientName, setPatientName }) {
+// Safety net: a render error in one page (e.g. Profile) must never blank
+// the whole app. Shows a recoverable fallback with a way back home.
+class PageErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch(error) {
+    console.warn('[OPTM] Page render failed', error);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="fixed inset-0 z-10 bg-background overflow-y-auto">
+          <div className="max-w-md mx-auto px-4 pt-10">
+            <div className="glass-card rounded-2xl p-6 text-center space-y-3">
+              <p className="text-headline-md text-on-surface font-bold">Something went wrong on this screen</p>
+              <p className="text-body-sm text-on-surface-variant">Your saved data is safe on this device. Go back home and try again.</p>
+              <button
+                onClick={() => { this.setState({ hasError: false }); this.props.onReset?.(); }}
+                className="px-4 py-2 rounded-xl bg-primary text-on-primary text-label-md font-medium shadow-sm hover:bg-primary/90 active:scale-95 transition-all"
+              >
+                Back to home
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, activeModel, handleModelChange, setShowAIReportModal, user, onSignOut, patientName, setPatientName, patients = [], syncStatus = 'idle' }) {
   const [authMode, setAuthMode] = useState('signin'); // 'signin' | 'signup'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authMessage, setAuthMessage] = useState('');
+  // Draft for the patient-name field. Typing edits the draft only; the
+  // patient actually switches (and data reloads) on Switch / quick-select,
+  // so every keystroke does not trigger a reload mid-typing.
+  const [nameDraft, setNameDraft] = useState(patientName);
+  useEffect(() => { setNameDraft(patientName); }, [patientName]);
 
   const bio = useMemo(() => calcBioLeg(activeModel, biomarkerValuesToMap(data.biomarkerValues), data.chronoAge, 1.0), [data.biomarkerValues, data.chronoAge, activeModel]);
+  // Safe display name for sync messages — anonymous/partial users may lack email.
+  const userName = (user?.email?.split('@')[0]) || user?.displayName || 'your account';
 
   const handleAuth = async (e) => {
     e.preventDefault();
@@ -1844,9 +2023,19 @@ function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, act
           </div>
           {user ? (
             <p className="text-xs text-on-primary/60 mt-2 px-2 py-1 rounded-full bg-on-primary/10">
-              {t(lang, 'dataSynced', { name: user.email.split('@')[0] })}
+              {syncStatus === 'error'
+                ? t(lang, 'syncError')
+                : syncStatus === 'saving'
+                  ? t(lang, 'syncSaving')
+                  : syncStatus === 'saved'
+                    ? t(lang, 'dataSynced', { name: userName })
+                    : t(lang, 'dataSyncedIdle', { name: userName })}
             </p>
-          ) : null}
+          ) : (
+            <p className="text-xs text-on-primary/60 mt-2 px-2 py-1 rounded-full bg-on-primary/10">
+              {t(lang, 'dataStoredLocal')}
+            </p>
+          )}
         </div>
       </section>
 
@@ -1856,17 +2045,19 @@ function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, act
         <div className="flex items-center gap-2">
           <input
             autoCapitalize="words"
-            value={patientName}
-            onChange={(e) => setPatientName(e.target.value)}
+            value={nameDraft}
+            onChange={(e) => setNameDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && nameDraft.trim() && nameDraft.trim() !== patientName) setPatientName(nameDraft.trim()); }}
             className="flex-1 px-3 py-2 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20"
             placeholder={t(lang, 'patientNamePlaceholder')}
+            aria-label={t(lang, 'patientNamePlaceholder')}
           />
           <button
-            onClick={() => setPatientName(patientName.trim() || defaultData.patientName)}
-            disabled={!patientName.trim() || patientName === data.patientName}
+            onClick={() => setPatientName(nameDraft.trim() || defaultData.patientName)}
+            disabled={!nameDraft.trim() || nameDraft.trim() === patientName}
             className="px-4 py-2 rounded-xl bg-primary text-on-primary text-label-md font-medium shadow-sm hover:bg-primary/90 disabled:opacity-60 disabled:cursor-not-allowed transition-all"
           >
-            {patientName === data.patientName ? t(lang, 'currentPatient') : t(lang, 'switchPatient')}
+            {nameDraft.trim() === patientName ? t(lang, 'currentPatient') : t(lang, 'switchPatient')}
           </button>
         </div>
         {patients.length > 0 && (
@@ -1908,7 +2099,7 @@ function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, act
           { icon: 'badge', label: t(lang, 'patientId'), value: data.patientId },
           { icon: 'calendar_today', label: t(lang, 'chronoAge'), value: t(lang, 'chronoAgeYears', { n: data.chronoAge }) },
           { icon: 'local_fire_department', label: t(lang, 'recoveryDay'), value: t(lang, 'dayN', { n: data.recoveryDay }) },
-          { icon: 'description', label: t(lang, 'dataStored'), value: user ? t(lang, 'dataSynced', { name: user.email.split('@')[0] }) : t(lang, 'dataStoredLocal') },
+          { icon: 'description', label: t(lang, 'dataStored'), value: !user ? t(lang, 'dataStoredLocal') : syncStatus === 'error' ? t(lang, 'syncError') : syncStatus === 'saving' ? t(lang, 'syncSaving') : syncStatus === 'saved' ? t(lang, 'dataSynced', { name: userName }) : t(lang, 'dataSyncedIdle', { name: userName }) },
         ].map((row, idx, arr) => (
           <div key={row.label} className={`flex items-center justify-between gap-3 px-3 py-2.5 ${idx < arr.length - 1 ? 'border-b border-outline-variant/20' : ''}`}>
             <div className="flex items-center gap-3 min-w-0">
@@ -2055,16 +2246,29 @@ export default function App() {
   const [showAIReportModal, setShowAIReportModal] = useState(false);
   const [showScanSuccess, setShowScanSuccess] = useState(false);
   const [user, setUser] = useState(null);
+  // Real sync status, driven by the actual savePatientData() result:
+  // 'idle' (nothing pending) | 'saving' (write in flight) | 'saved' (last
+  // write succeeded locally + cloud when signed in) | 'error' (cloud write
+  // failed — data is on this device only).
+  const [syncStatus, setSyncStatus] = useState('idle');
 
   const activeModel = MODELS.find((m) => m.id === activeModelId) || CBMI_MODEL;
 
-  // Load persisted data on mount, then re-load whenever Firebase auth state
-  // changes (sign in / sign out) so each user's data comes from their own
-  // users/{uid}/patients/{patientName} document in Firestore, falling back to
-  // localStorage when no user is signed in.
+  // Load persisted data on mount, on sign-in/sign-out, and whenever the
+  // active patient changes, so each patient's data comes from their own
+  // users/{uid}/patients/{patientName} document in Firestore, falling back
+  // to localStorage when no user is signed in.
+  //
+  // Note: `patientName` here is the *committed* patient (set by the
+  // switcher in Profile). The name input edits a local draft, so typing
+  // never reloads data mid-keystroke. The ref guard skips a reload when
+  // auth re-fires for the same patient (e.g. token refresh).
+  const loadedForRef = useRef(null);
   useEffect(() => {
-    const unsubscribe = onAuthState(async (firebaseUser) => {
-      setUser(firebaseUser);
+    const loadForPatient = async (firebaseUser) => {
+      const loadKey = `${firebaseUser?.uid ?? 'local'}:${patientName}`;
+      if (loadedForRef.current === loadKey) return;
+      loadedForRef.current = loadKey;
       const saved = await loadPatientData(defaultData, patientName);
       setData(saved);
       if (saved && saved.activeModelId) {
@@ -2075,8 +2279,12 @@ export default function App() {
       // Refresh the list of known patients so the patient switcher stays current.
       try {
         const all = await listPatients();
-        setPatients(all.map((p) => p.patientName || p.id));
+        setPatients(all.map((p) => (typeof p === 'string' ? p : p.patientName || p.id)).filter(Boolean));
       } catch { /* ignore list errors */ }
+    };
+    const unsubscribe = onAuthState(async (firebaseUser) => {
+      setUser(firebaseUser);
+      await loadForPatient(firebaseUser);
     });
     return () => unsubscribe();
   }, [patientName]);
@@ -2121,21 +2329,48 @@ export default function App() {
       }
       const bio = calcBioLeg(modelForCalc, biomarkerValuesToMap(next.biomarkerValues || defaultBiomarkersFromModel(modelForCalc)), next.chronoAge || 42, 1.0);
       next.bioAge = bio.bioAge;
+      // Daily snapshot: any daily-relevant change (pain, notes, exercises,
+      // meds, or a maintenance update touching painHistory/biology driven by
+      // today's tracking) also records/updates today's dailyLog entry, so
+      // the day's progress is always stored under today's date.
+      const isDailyUpdate =
+        typeof updates.painScore === 'number' ||
+        updates.notes !== undefined ||
+        updates.exercises !== undefined ||
+        updates.medications !== undefined ||
+        updates.painHistory !== undefined ||
+        updates.lastCheckIn !== undefined;
+      if (isDailyUpdate) withDailySnapshot(next);
       return next;
     });
   }, [activeModel, activeModelId]);
 
-  // Auto-save to local device whenever data changes (debounced to avoid
-  // excessive localStorage writes during rapid slider edits, typing, etc.)
+  // Auto-save whenever data changes (debounced to avoid excessive
+  // localStorage/Firestore writes during rapid slider edits, typing, etc.).
+  // syncStatus reflects the actual savePatientData() result so Profile never
+  // claim "synced" when the cloud write failed: savePatientData returns
+  // 'cloud+local' when signed in and Firestore accepted the write, 'local'
+  // when only localStorage succeeded, and throws on total failure.
   const saveDebounceRef = useRef(null);
+  const saveSeqRef = useRef(0);
   useEffect(() => {
     if (!hydrated) return;
     if (saveDebounceRef.current) {
       clearTimeout(saveDebounceRef.current);
     }
-    saveDebounceRef.current = setTimeout(() => {
-      savePatientData(data, patientName);
+    setSyncStatus(user ? 'saving' : 'idle');
+    const seq = ++saveSeqRef.current;
+    saveDebounceRef.current = setTimeout(async () => {
       saveDebounceRef.current = null;
+      try {
+        const result = await savePatientData(data, patientName);
+        // Ignore stale results if a newer save superseded this one.
+        if (saveSeqRef.current !== seq) return;
+        if (!user) setSyncStatus('idle');
+        else setSyncStatus(result === 'cloud+local' ? 'saved' : 'error');
+      } catch {
+        if (saveSeqRef.current === seq) setSyncStatus('error');
+      }
     }, 500);
     return () => {
       if (saveDebounceRef.current) {
@@ -2143,13 +2378,16 @@ export default function App() {
         saveDebounceRef.current = null;
       }
     };
-  }, [data, patientName, hydrated]);
+  }, [data, patientName, hydrated, user]);
 
   // Flush any pending save immediately on tab close / refresh so data is
   // never lost even when the user leaves before the debounce timer fires.
+  // Uses localStorage synchronously on unload (Firestore can't be awaited
+  // during unload), keeping the device copy current at minimum.
   useEffect(() => {
     const flushSave = () => {
-      savePatientData(data, patientName);
+      // storage.js save is synchronous, so it reliably completes on unload.
+      try { saveLocalData(data, patientName); } catch { /* ignore */ }
     };
     window.addEventListener('beforeunload', flushSave);
     return () => {
@@ -2232,50 +2470,70 @@ export default function App() {
     );
   }
 
+  // Wrap every page in the error boundary so a crash in any screen (e.g.
+  // Profile) degrades to a recoverable fallback instead of a blank app.
+  const pageContent = (() => {
+    switch (page) {
+      case 'welcome':
+        return <WelcomePage lang={lang} onChangeLang={onChangeLang} onGetStarted={() => navTo('home')} />;
+      case 'home':
+        return (
+          <DashboardPage
+            data={data}
+            navTo={navTo}
+            lang={lang}
+            activeModel={activeModel}
+            handleModelChange={handleModelChange}
+            handleScan={handleScan}
+          />
+        );
+      case 'progress':
+        return (
+          <ProgressPage
+            data={data}
+            navTo={navTo}
+            onUpdateData={onUpdateData}
+            lang={lang}
+            activeModel={activeModel}
+            handleModelChange={handleModelChange}
+            handleScan={handleScan}
+            showUploadModal={showUploadModal}
+            setShowUploadModal={setShowUploadModal}
+          />
+        );
+      case 'care-plan':
+        return <CarePlanPage data={data} onUpdateData={onUpdateData} navTo={navTo} lang={lang} activeModel={activeModel} handleModelChange={handleModelChange} />;
+      case 'meds':
+        return <MedsPage data={data} onUpdateData={onUpdateData} navTo={navTo} lang={lang} activeModel={activeModel} handleModelChange={handleModelChange} />;
+      case 'profile':
+        return (
+          <ProfilePage
+            data={data}
+            navTo={navTo}
+            onUpdateData={onUpdateData}
+            lang={lang}
+            onChangeLang={onChangeLang}
+            activeModel={activeModel}
+            handleModelChange={handleModelChange}
+            setShowAIReportModal={setShowAIReportModal}
+            user={user}
+            onSignOut={() => logOut()}
+            patientName={patientName}
+            setPatientName={setPatientName}
+            patients={patients}
+            syncStatus={syncStatus}
+          />
+        );
+      default:
+        return null;
+    }
+  })();
+
   return (
     <div className="bg-surface text-on-surface min-h-screen antialiased selection:bg-secondary-container selection:text-on-secondary-container">
-      {page === 'welcome' && <WelcomePage lang={lang} onChangeLang={onChangeLang} onGetStarted={() => navTo('home')} />}
-      {page === 'home' && (
-        <DashboardPage
-          data={data}
-          navTo={navTo}
-          lang={lang}
-          activeModel={activeModel}
-          handleModelChange={handleModelChange}
-          handleScan={handleScan}
-        />
-      )}
-      {page === 'progress' && (
-        <ProgressPage
-          data={data}
-          navTo={navTo}
-          onUpdateData={onUpdateData}
-          lang={lang}
-          activeModel={activeModel}
-          handleModelChange={handleModelChange}
-          handleScan={handleScan}
-          showUploadModal={showUploadModal}
-          setShowUploadModal={setShowUploadModal}
-        />
-      )}
-      {page === 'care-plan' && <CarePlanPage data={data} onUpdateData={onUpdateData} navTo={navTo} lang={lang} activeModel={activeModel} handleModelChange={handleModelChange} />}
-      {page === 'meds' && <MedsPage data={data} onUpdateData={onUpdateData} navTo={navTo} lang={lang} activeModel={activeModel} handleModelChange={handleModelChange} />}
-      {page === 'profile' && (
-        <ProfilePage
-          data={data}
-          navTo={navTo}
-          onUpdateData={onUpdateData}
-          lang={lang}
-          onChangeLang={onChangeLang}
-          activeModel={activeModel}
-          handleModelChange={handleModelChange}
-          setShowAIReportModal={setShowAIReportModal}
-          user={user}
-          onSignOut={() => logOut()}
-          patientName={patientName}
-          setPatientName={setPatientName}
-        />
-      )}
+      <PageErrorBoundary key={page} onReset={() => navTo('home')}>
+        {pageContent}
+      </PageErrorBoundary>
 
       {/* Lab Report Scan Modal — accessible from Dashboard and Progress pages */}
       {showUploadModal && (

@@ -18,13 +18,23 @@ export function patientStorageKey(patientName = 'default') {
 }
 
 // List every patient name that has stored data on this device.
+// Returns the real patient names stored inside each record (falling back
+// to the sanitized storage key only when a record has no name), so the
+// Profile switcher shows readable names like "Aarav Sharma".
 export function listPatients() {
   try {
     const names = new Set()
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i)
       if (key && key.startsWith(STORAGE_PREFIX)) {
-        names.add(key.slice(STORAGE_PREFIX.length))
+        let name = key.slice(STORAGE_PREFIX.length)
+        try {
+          const parsed = JSON.parse(localStorage.getItem(key) || '{}')
+          if (parsed && typeof parsed.patientName === 'string' && parsed.patientName.trim()) {
+            name = parsed.patientName
+          }
+        } catch { /* keep key-derived name */ }
+        names.add(name)
       }
     }
     return Array.from(names)

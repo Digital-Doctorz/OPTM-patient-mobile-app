@@ -133,20 +133,26 @@ export async function loadPatientData(defaultData, patientName = 'default') {
 }
 
 // Save patient data (Firestore if signed in, else localStorage).
+// Returns 'cloud+local' when Firestore accepted the write (signed in),
+// 'local' when only the device copy succeeded, and throws when even the
+// local write fails — callers use this to show honest sync status.
 export async function savePatientData(data, patientName = 'default') {
   const user = currentUser();
   const payload = stripUndefined({ ...data, _lastSaved: Date.now(), _uid: user?.uid ?? null });
   if (user) {
     try {
-      await setDoc(patientDocRef(user.uid, patientName), payload, { merge: true });
+      // Full replace (no merge) so removed fields/entries never resurrect.
+      await setDoc(patientDocRef(user.uid, patientName), payload);
       saveLocal(payload, patientName); // also keep a local copy for offline
-      return true;
+      return 'cloud+local';
     } catch (e) {
       console.warn('[Firestore] save failed, writing local only', e);
-      return saveLocal(payload, patientName);
+      if (saveLocal(payload, patientName)) return 'local';
+      throw e;
     }
   }
-  return saveLocal(payload, patientName);
+  if (saveLocal(payload, patientName)) return 'local';
+  throw new Error('Local save failed');
 }
 
 // Export current patient's data (Firestore if signed in, else localStorage).
