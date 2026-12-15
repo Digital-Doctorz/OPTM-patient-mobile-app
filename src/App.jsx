@@ -1850,6 +1850,43 @@ function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, act
         </div>
       </section>
 
+      <section className="glass-card rounded-2xl p-4 space-y-3">
+        <h3 className="text-headline-md text-on-surface">{t(lang, 'patients')}</h3>
+        <p className="text-body-sm text-on-surface-variant">{t(lang, 'patientsSub')}</p>
+        <div className="flex items-center gap-2">
+          <input
+            autoCapitalize="words"
+            value={patientName}
+            onChange={(e) => setPatientName(e.target.value)}
+            className="flex-1 px-3 py-2 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20"
+            placeholder={t(lang, 'patientNamePlaceholder')}
+          />
+          <button
+            onClick={() => setPatientName(patientName.trim() || defaultData.patientName)}
+            disabled={!patientName.trim() || patientName === data.patientName}
+            className="px-4 py-2 rounded-xl bg-primary text-on-primary text-label-md font-medium shadow-sm hover:bg-primary/90 disabled:opacity-60 disabled:cursor-not-allowed transition-all"
+          >
+            {patientName === data.patientName ? t(lang, 'currentPatient') : t(lang, 'switchPatient')}
+          </button>
+        </div>
+        {patients.length > 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+            {patients
+              .filter((name) => name !== patientName)
+              .slice(0, 6)
+              .map((name) => (
+                <button
+                  key={name}
+                  onClick={() => setPatientName(name)}
+                  className="px-3 py-2 rounded-xl text-body-sm font-medium text-on-surface-variant border border-outline-variant/40 hover:bg-surface-container-low/80 hover:text-on-surface transition-all"
+                >
+                  {name}
+                </button>
+              ))}
+          </div>
+        )}
+      </section>
+
       <section className="grid grid-cols-3 gap-2.5">
         {[
           { icon: 'timer', label: t(lang, 'bioLegAge'), value: t(lang, 'bioAgeYears', { n: bio.bioAge }) },
@@ -2037,7 +2074,7 @@ export default function App() {
       setHydrated(true);
       // Refresh the list of known patients so the patient switcher stays current.
       try {
-        const all = await listPatients(patientName);
+        const all = await listPatients();
         setPatients(all.map((p) => p.patientName || p.id));
       } catch { /* ignore list errors */ }
     });
@@ -2106,7 +2143,7 @@ export default function App() {
         saveDebounceRef.current = null;
       }
     };
-  }, [data, hydrated]);
+  }, [data, patientName, hydrated]);
 
   // Flush any pending save immediately on tab close / refresh so data is
   // never lost even when the user leaves before the debounce timer fires.

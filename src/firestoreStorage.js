@@ -13,12 +13,11 @@ import {
   doc,
   getDoc,
   setDoc,
+  deleteDoc,
   collection,
   query,
-  where,
   getDocs,
 } from 'firebase/firestore';
-import { onAuthStateChanged } from 'firebase/auth';
 
 import {
   loadPatientData as loadLocal,
@@ -33,6 +32,24 @@ import { onAuthState as firebaseOnAuthState } from './firebase';
 
 const COLLECTION = 'users';
 const PATIENTS_SUB = 'patients';
+
+// Current user, or null when Firebase is unconfigured / signed out.
+function currentUser() {
+  return auth?.currentUser ?? null;
+}
+
+// Firestore rejects `undefined` field values — deep-strip them before writing.
+function stripUndefined(value) {
+  if (Array.isArray(value)) return value.map(stripUndefined);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v !== undefined) out[k] = stripUndefined(v);
+    }
+    return out;
+  }
+  return value;
+}
 
 // Derive a Firestore-safe document id from a patient name.
 function patientDocId(patientName) {
@@ -93,11 +110,15 @@ async function listFirestorePatients(userUid) {
 
 // Load patient data for the current user (Firestore if signed in, else localStorage).
 export async function loadPatientData(defaultData, patientName = 'default') {
-  const user = auth.currentUser;
+  const user = currentUser();
   if (!user) return loadLocal(defaultData, patientName);
   try {
     const snap = await getDoc(patientDocRef(user.uid, patientName));
-    if (snap.exists()) return clean(snap.data());
+    if (snap.exists()) {
+      const firestoreData = clean(snap.data());
+      // Merge with defaults so newly-added fields never come back undefined.
+      return mergeDefaults(defaultData, firestoreData);
+    }
     // No Firestore doc yet: seed from localStorage if present, else defaults.
     const local = loadLocal(defaultData, patientName);
     if (Object.keys(local).length > 0) {
@@ -113,8 +134,8 @@ export async function loadPatientData(defaultData, patientName = 'default') {
 
 // Save patient data (Firestore if signed in, else localStorage).
 export async function savePatientData(data, patientName = 'default') {
-  const payload = { ...data, _lastSaved: Date.now(), _uid: auth.currentUser?.uid ?? null };
-  const user = auth.currentUser;
+  const user = currentUser();
+  const payload = stripUndefined({ ...data, _lastSaved: Date.now(), _uid: user?.uid ?? null });
   if (user) {
     try {
       await setDoc(patientDocRef(user.uid, patientName), payload, { merge: true });
@@ -130,7 +151,7 @@ export async function savePatientData(data, patientName = 'default') {
 
 // Export current patient's data (Firestore if signed in, else localStorage).
 export async function exportPatientData(data, patientName = 'default') {
-  const user = auth.currentUser;
+  const user = currentUser();
   if (user) {
     try {
       const snap = await getDoc(patientDocRef(user.uid, patientName));
@@ -156,7 +177,7 @@ export async function exportPatientData(data, patientName = 'default') {
 // Import patient data from a file (writes to Firestore if signed in).
 export async function importPatientData(file, patientName = 'default') {
   const parsed = await importLocal(file);
-  const user = auth.currentUser;
+  const user = currentUser();
   if (user) {
     try {
       await setDoc(patientDocRef(user.uid, patientName), { ...parsed, _uid: user.uid, _lastSaved: Date.now() }, { merge: true });
@@ -170,10 +191,11 @@ export async function importPatientData(file, patientName = 'default') {
 
 // Clear patient data (Firestore if signed in, else localStorage).
 export async function clearPatientData(patientName = 'default') {
-  const user = auth.currentUser;
+  const user = currentUser();
   if (user) {
     try {
-      await setDoc(patientDocRef(user.uid, patientName), {}, { merge: true });
+      // Delete the patient document entirely, then remove the local copy.
+      await deleteDoc(patientDocRef(user.uid, patientName));
     } catch (e) {
       console.warn('[Firestore] clear failed', e);
     }
@@ -182,8 +204,8 @@ export async function clearPatientData(patientName = 'default') {
 }
 
 // List all patients (Firestore if signed in, else localStorage).
-export async function listPatients(patientName = 'default') {
-  const user = auth.currentUser;
+export async function listPatients() {
+  const user = currentUser();
   if (user) {
     try {
       return await listFirestorePatients(user.uid);
