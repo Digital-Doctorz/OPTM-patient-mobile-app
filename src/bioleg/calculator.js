@@ -28,8 +28,8 @@ export function classifyDomainSeverity(score) {
 
 export const SEVERITY_COLORS = {
   Normal: '#10b981',
-  Mild: '#f59e0b',
-  Moderate: '#0ea5e9',
+  Mild: '#fbbf24',
+  Moderate: '#15a6e0',
   Severe: '#f97316',
   Extreme: '#dc2626',
 };

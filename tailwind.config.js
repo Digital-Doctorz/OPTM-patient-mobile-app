@@ -92,6 +92,15 @@ export default {
         'ring-orbit': 'ringOrbit 18s linear infinite',
         pulse: 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
         'fade-in': 'fadeIn 0.4s ease-out forwards',
+        'pulse-slow': 'pulseSlow 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+        'animate-in': 'fadeIn 0.35s ease-out forwards',
+        'zoom-in': 'zoomIn 0.3s ease-out forwards',
+        'slide-in-from-top-2': 'slideInFromTop 0.35s ease-out forwards',
+        'slide-in-from-bottom-4': 'slideInFromBottom 0.4s ease-out forwards',
+        'bounce-2s-infinite': 'bounceFloat 2s infinite',
+        'bounce-0.6s-ease-in-out-infinite': 'bounceSoft 0.6s ease-in-out infinite',
+        'delay-100': 'animation-delay: 100ms',
+        'delay-200': 'animation-delay: 200ms',
       },
       keyframes: {
         ringOrbit: {
@@ -105,6 +114,30 @@ export default {
         fadeIn: {
           from: { opacity: '0', transform: 'translateY(10px)' },
           to: { opacity: '1', transform: 'translateY(0)' },
+        },
+        pulseSlow: {
+          '0%, 100%': { opacity: '0.4', transform: 'scale(1)' },
+          '50%': { opacity: '0.9', transform: 'scale(1.05)' },
+        },
+        zoomIn: {
+          from: { opacity: '0', transform: 'scale(0.95)' },
+          to: { opacity: '1', transform: 'scale(1)' },
+        },
+        slideInFromTop: {
+          from: { opacity: '0', transform: 'translateY(-16px)' },
+          to: { opacity: '1', transform: 'translateY(0)' },
+        },
+        slideInFromBottom: {
+          from: { opacity: '0', transform: 'translateY(16px)' },
+          to: { opacity: '1', transform: 'translateY(0)' },
+        },
+        bounceFloat: {
+          '0%, 100%': { transform: 'translateY(-6px)' },
+          '50%': { transform: 'translateY(6px)' },
+        },
+        bounceSoft: {
+          '0%, 100%': { transform: 'scale(1)' },
+          '50%': { transform: 'scale(1.04)' },
         },
       },
     },

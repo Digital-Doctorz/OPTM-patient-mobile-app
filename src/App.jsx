@@ -507,6 +507,7 @@ function ReportUploadModal({ isOpen, onClose, onExtractedValues, lang = 'en' }) 
   const [extracted, setExtracted] = useState({});
   const [rawOcrText, setRawOcrText] = useState('');
   const [preview, setPreview] = useState([]); // [{id, label, value, unit, matched}]
+  const [scanProgress, setScanProgress] = useState(0);
 
   if (!isOpen) return null;
 
@@ -518,6 +519,23 @@ function ReportUploadModal({ isOpen, onClose, onExtractedValues, lang = 'en' }) 
     setStatus('idle');
     setExtracted({});
     setPreview([]);
+    setScanProgress(0);
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    const f = e.dataTransfer.files[0];
+    if (!f) return;
+    setFile(f);
+    setFileName(f.name);
+    setStatus('idle');
+    setExtracted({});
+    setPreview([]);
+    setScanProgress(0);
   };
 
   // PaddleOCR engine instance (lazy-initialized on first scan)
@@ -539,9 +557,21 @@ function ReportUploadModal({ isOpen, onClose, onExtractedValues, lang = 'en' }) 
     setStatus('scanning');
     setExtracted({});
     setPreview([]);
+    setScanProgress(0);
     try {
       const engine = await getOcrEngine();
+
+      // Animated progress during engine load + OCR
+      let progress = 0;
+      const progressInterval = setInterval(() => {
+        progress = Math.min(progress + 8, 90);
+        setScanProgress(progress);
+      }, 200);
+
       const [result] = await engine.predict(file);
+      clearInterval(progressInterval);
+      setScanProgress(100);
+
       const items = result?.items || [];
       // Build plain text from recognized lines with coordinates for context
       const ocrText = items.map((it) => it.text).join('\n');
@@ -562,6 +592,7 @@ function ReportUploadModal({ isOpen, onClose, onExtractedValues, lang = 'en' }) 
     } catch (err) {
       console.error('[PaddleOCR] scan failed', err);
       setStatus('idle');
+      setScanProgress(0);
       alert(t(lang, 'ocrFailed') || 'OCR scan failed. Please try again.');
     }
   };
@@ -584,74 +615,142 @@ function ReportUploadModal({ isOpen, onClose, onExtractedValues, lang = 'en' }) 
   };
 
   return (
-    <div className="fixed inset-0 z-[70] bg-on-surface/35 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
-      <div className="w-full max-w-md rounded-2xl bg-surface-container-lowest p-4 shadow-2xl border border-outline-variant/20 mb-20 sm:mb-0">
-        <div className="flex items-center justify-between gap-3 mb-3">
+    <div
+      className="fixed inset-0 z-[70] bg-on-surface/50 backdrop-blur-[4px] flex items-center justify-center p-4 sm:p-8"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onTouchStart={(e) => e.target === e.currentTarget && onClose()}
+    >
+      {/* Animated backdrop blobs */}
+      <div className="fixed inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute -top-1/4 -left-1/4 w-96 h-96 rounded-full bg-primary-fixed/20 blur-[120px] animate-pulse-slow" />
+        <div className="absolute -bottom-1/4 -right-1/4 w-80 h-80 rounded-full bg-secondary-fixed/20 blur-[100px]" />
+      </div>
+
+      <div className="relative z-10 w-full max-w-lg rounded-[32px] bg-surface-container-lowest p-6 sm:p-8 shadow-2xl border border-outline-variant/30 backdrop-blur-sm animate-in fade-in slide-in-from-top-2 duration-300 ease-out">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3 mb-5">
           <div>
-            <h3 className="text-headline-md text-on-surface">{t(lang, 'uploadReport')}</h3>
-            <p className="text-body-sm text-on-surface-variant">{t(lang, 'uploadReportSub')}</p>
+            <div className="w-10 h-10 rounded-2xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
+              <Icon name="upload_file" size={22} />
+            </div>
+            <div className="ml-3">
+              <h3 className="text-headline-md text-on-surface font-bold tracking-tight">{t(lang, 'uploadReport')}</h3>
+              <p className="text-body-sm text-on-surface-variant">{t(lang, 'uploadReportSub')}</p>
+            </div>
           </div>
-          <button className="w-9 h-9 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center hover:bg-surface-container-high" onClick={onClose} aria-label={t(lang, 'close')}>
+          <button className="w-10 h-10 rounded-full bg-surface-container-low text-on-surface-variant flex items-center justify-center hover:bg-surface-container-low/80 transition-all active:scale-90" onClick={onClose} aria-label={t(lang, 'close')}>
             <Icon name="close" size={18} />
           </button>
         </div>
 
+        {/* Progress stepper */}
+        <div className="flex items-center justify-between mb-6 px-1">
+          {[1, 2, 3, 4].map((step) => (
+            <div key={step} className="flex flex-col items-center gap-1.5 min-w-[48px]">
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-bold transition-all duration-300 shrink-0 ${
+                status === 'idle' && step === 1 ? 'bg-primary text-on-primary shadow-lg shadow-primary/40' :
+                status === 'scanning' && step === 2 ? 'bg-primary text-on-primary shadow-lg shadow-primary/40' :
+                status === 'reviewing' && step === 3 ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/40' :
+                status === 'applied' && step === 4 ? 'bg-secondary text-on-secondary shadow-lg shadow-secondary/40' :
+                'bg-surface-container-low text-on-surface-variant border border-surface-variant'
+              }`}>
+                {status === 'scanning' && step === 2 && scanProgress > 0 ? scanProgress : step}
+              </div>
+              <span className={`text-[10px] font-medium transition-colors duration-300 ${
+                status >= { idle: 1, scanning: 2, reviewing: 3, applied: 4 }[step] ? 'text-on-surface' : 'text-on-surface-variant'
+              }`}>{step === 1 ? 'Upload' : step === 2 ? 'Scan' : step === 3 ? 'Review' : 'Done'}</span>
+            </div>
+          ))}
+        </div>
+
         {/* Step 1: Upload */}
         {status === 'idle' && (
-          <div className="space-y-3">
-            <label className="block rounded-xl border-2 border-dashed border-outline-variant bg-surface-container-low/60 p-6 text-center cursor-pointer hover:bg-surface-container-low transition-all duration-200">
-              <input type="file" accept=".pdf,.png,.jpg,.jpeg" className="hidden" onChange={handleFileChange} />
-              <div className="mx-auto w-12 h-12 rounded-full bg-primary-fixed text-on-primary-fixed flex items-center justify-center mb-3">
-                <Icon name="upload_file" size={24} />
+          <div className="space-y-4 relative z-10 animate-in fade-in slide-in-from-bottom-4 duration-300 ease-out">
+            <div
+              className="relative group rounded-[20px] border-2 border-dashed border-outline-variant bg-surface-container-low/40 p-8 sm:p-12 text-center cursor-pointer hover:border-primary/50 hover:bg-surface-container-low/70 transition-all duration-200"
+              onDragOver={handleDragOver}
+              onDrop={handleDrop}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === 'Enter' && e.target.click()}
+            >
+              <input type="file" accept=".pdf,.png,.jpg,.jpeg" capture="environment" className="hidden" onChange={handleFileChange} />
+              <div className="absolute inset-0 rounded-[18px] bg-gradient-to-b from-white/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
+              <div className="relative z-10 flex flex-col items-center gap-3">
+                <div className="w-16 h-16 rounded-full bg-primary-fixed text-on-primary-fixed flex items-center justify-center shadow-lg shadow-primary/30 transition-all group-hover:scale-110 group-hover:shadow-primary/50">
+                  <Icon name="upload_file" size={28} fill={1} />
+                </div>
+                <p className="text-label-lg text-on-surface font-medium">{fileName || t(lang, 'chooseFile')}</p>
+                <p className="text-body-sm text-on-surface-variant leading-relaxed">{t(lang, 'fileHint')}</p>
               </div>
-              <p className="text-label-lg text-on-surface font-medium">{fileName || t(lang, 'chooseFile')}</p>
-              <p className="text-body-sm text-on-surface-variant mt-1">{t(lang, 'fileHint')}</p>
-            </label>
-            <div className="flex items-center justify-between gap-2 pt-2">
-              <span className="text-label-sm text-on-surface-variant">{t(lang, 'supportedFormats')}</span>
-              <button onClick={handleReset} className="text-label-sm text-primary hover:text-primary/80 underline underline-offset-2">
-                {t(lang, 'changeFile')}
-              </button>
+              <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs text-on-surface-variant font-medium">
+                <span className="px-2 py-1 rounded bg-outline-variant/10">{t(lang, 'supportedFormats')}</span>
+              </div>
             </div>
+            <button onClick={handleReset} className="w-full py-3 rounded-xl bg-transparent border border-surface-variant text-on-surface-variant font-medium text-sm hover:bg-surface-container-low transition-all active:scale-95">
+              {t(lang, 'changeFile')}
+            </button>
           </div>
         )}
 
         {/* Step 2: Scanning */}
         {status === 'scanning' && (
-          <div className="space-y-4 text-center">
-            <div className="flex flex-col items-center gap-3">
-              <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center text-primary animate-pulse">
-                <Icon name="search" size={28} />
+          <div className="flex flex-col items-center gap-4 text-center relative z-10 animate-in zoom-in duration-300 ease-out">
+            <div className="relative w-24 h-24">
+              <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+                <circle cx="50" cy="50" r="42" stroke="#e5e7eb" strokeWidth="8" fill="none" />
+                <circle cx="50" cy="50" r="42" stroke="url(#scanGradient)" strokeWidth="8" fill="none" strokeDasharray="264" strokeDashoffset={`calc(264 - ${scanProgress * 2.64})`} strokeLinecap="round" />
+                <defs>
+                  <linearGradient id="scanGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#6366f1" />
+                    <stop offset="100%" stopColor="#22c55e" />
+                  </linearGradient>
+                </defs>
+              </svg>
+              <div className="absolute inset-0 flex items-center justify-center">
+                <span className="text-[14px] font-black text-primary">{scanProgress}</span>
+                <span className="text-[10px] font-bold text-primary/60">%</span>
               </div>
+              <Icon name="search" size={20} className="absolute inset-0 flex items-center justify-center opacity-0 animate-[bounce_2s_infinite] text-primary-fixed fill-primary-fixed" style={{ animationDelay: '1s' }} />
+            </div>
+            <div className="space-y-1">
               <p className="text-label-lg text-on-surface font-medium">{t(lang, 'scanningReport')}</p>
               <p className="text-body-sm text-on-surface-variant">{t(lang, 'extractingBiomarkers')}</p>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-surface-container-low overflow-hidden mt-2">
+              <div className={`h-full rounded-full bg-gradient-to-r from-primary via-secondary to-primary-fixed transition-all duration-300 w-[${scanProgress}%]`} />
             </div>
           </div>
         )}
 
         {/* Step 3: Review extracted values */}
         {status === 'reviewing' && (
-          <div className="space-y-4">
+          <div className="space-y-4 relative z-10 animate-in fade-in slide-in-from-bottom-4 duration-300 ease-out">
             <div>
-              <h4 className="text-label-lg text-on-surface font-medium mb-2">{t(lang, 'extractedValues')}</h4>
-              <p className="text-body-sm text-on-surface-variant mb-3">{t(lang, 'reviewBeforeApply')}</p>
+              <h4 className="text-label-lg text-on-surface font-bold mb-1">{t(lang, 'extractedValues')}</h4>
+              <p className="text-body-sm text-on-surface-variant">{t(lang, 'reviewBeforeApply')}</p>
             </div>
-            <div className="max-h-48 overflow-y-auto pr-1 space-y-2">
+            <div className="max-h-[260px] overflow-y-auto pr-1 space-y-2">
               {preview.length === 0 ? (
-                <p className="text-body-sm text-on-surface-variant text-center py-4">{t(lang, 'noBiomarkersFound')}</p>
+                <div className="flex flex-col items-center justify-center py-6 text-center">
+                  <div className="w-12 h-12 rounded-full bg-outline-variant/10 flex items-center justify-center text-outline-variant mb-3">
+                    <Icon name="highlight_off" size={24} />
+                  </div>
+                  <p className="text-body-sm text-on-surface-variant">{t(lang, 'noBiomarkersFound')}</p>
+                </div>
               ) : (
                 preview.map((item) => (
-                  <div key={item.id} className="flex items-center justify-between gap-3 p-3 rounded-xl bg-surface-container-low border border-outline-variant/30">
+                  <div key={item.id} className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-surface-container-low border border-outline-variant/20 hover:bg-surface-container-low/80 transition-all cursor-pointer group">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary shrink-0">
-                        <Icon name="check" size={14} fill={1} />
+                      <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0 group-hover:scale-110 transition-transform">
+                        <Icon name="check" size={16} fill={1} />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-label-sm text-on-surface font-medium truncate">{item.label}</p>
-                        <p className="text-body-sm text-on-surface-variant">{item.id}</p>
+                        <p className="text-label-sm text-on-surface font-medium truncate leading-none">{item.label}</p>
+                        <p className="text-[11px] text-on-surface-variant">{item.id}</p>
                       </div>
                     </div>
-                    <div className="text-right min-w-[70px]">
+                    <div className="text-right min-w-[64px]">
                       <p className="text-headline-md text-on-surface font-mono font-bold">{item.value}</p>
                       <p className="text-[10px] text-on-surface-variant uppercase tracking-wider">{item.unit || 'value'}</p>
                     </div>
@@ -659,11 +758,11 @@ function ReportUploadModal({ isOpen, onClose, onExtractedValues, lang = 'en' }) 
                 ))
               )}
             </div>
-            <div className="flex items-center justify-between gap-2 pt-3">
-              <button onClick={handleReset} className="flex-1 py-2.5 rounded-xl bg-surface-container-low text-on-surface-variant text-label-md font-medium hover:bg-surface-container-low/80">
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <button onClick={handleReset} className="flex-1 py-3 rounded-xl bg-transparent border border-surface-variant text-on-surface-variant font-medium text-sm hover:bg-surface-container-low transition-all active:scale-95">
                 {t(lang, 'rescan')}
               </button>
-              <button onClick={handleApply} className="flex-1 py-2.5 rounded-xl bg-primary text-on-primary text-label-md font-medium shadow-sm hover:bg-primary/90 active:scale-95">
+              <button onClick={handleApply} className="flex-1 py-3 rounded-xl bg-primary text-on-primary text-label-md font-medium shadow-lg shadow-primary/30 hover:bg-primary/90 hover:shadow-primary/50 transition-all active:scale-95">
                 {t(lang, 'applyToSliders')}
               </button>
             </div>
@@ -672,13 +771,15 @@ function ReportUploadModal({ isOpen, onClose, onExtractedValues, lang = 'en' }) 
 
         {/* Step 4: Applied */}
         {status === 'applied' && (
-          <div className="space-y-4 text-center py-4">
-            <div className="w-16 h-16 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-600">
-              <Icon name="check_circle" size={28} fill={1} />
+          <div className="flex flex-col items-center justify-center gap-3 text-center py-4 relative z-10 animate-in zoom-in duration-300 ease-out">
+            <div className="w-20 h-20 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-500 shadow-lg shadow-emerald-500/20 animate-[bounce_0.6s_ease-in-out_infinite]">
+              <Icon name="check_circle" size={36} fill={1} />
             </div>
-            <h4 className="text-label-lg text-on-surface font-medium">{t(lang, 'valuesApplied')}</h4>
-            <p className="text-body-sm text-on-surface-variant">{t(lang, 'bioAgeRecalculated')}</p>
-            <button onClick={onClose} className="px-4 py-2 rounded-xl bg-primary text-on-primary text-label-md font-medium shadow-sm hover:bg-primary/90">
+            <div className="space-y-1">
+              <h4 className="text-label-lg text-on-surface font-bold">{t(lang, 'valuesApplied')}</h4>
+              <p className="text-body-sm text-on-surface-variant">{t(lang, 'bioAgeRecalculated')}</p>
+            </div>
+            <button onClick={onClose} className="w-full py-3 rounded-xl bg-primary text-on-primary text-label-md font-medium shadow-lg shadow-primary/30 hover:bg-primary/90 hover:shadow-primary/50 transition-all active:scale-95">
               {t(lang, 'doneBtn')}
             </button>
           </div>
@@ -972,98 +1073,114 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
     <PageShell lang={lang} title={t(lang, 'page_progress')} onBack={() => navTo('home')} navActive="progress" onSelectNav={navTo}>
       <MilestoneBadges streak={data.streak} lang={lang} />
 
-      {/* BioLeg Clock Section — prominent header with model toggle + scan */}
-      <GlassCard className="p-4 space-y-4">
-        <div className="flex items-center justify-between gap-3 mb-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-12 h-12 rounded-full bg-primary-fixed flex items-center justify-center text-primary shadow-sm shrink-0">
-              <Icon name="timer" size={24} fill={1} />
-            </div>
-            <div className="min-w-0">
-              <h3 className="font-bold text-lg text-on-surface leading-tight">{t(lang, 'biolegClock')}</h3>
-              <p className="text-xs text-on-surface-variant">{t(lang, 'bioClockSubtitle')}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => handleModelChange('cbmi')}
-              className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all duration-200 border ${activeModel.id === 'cbmi' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : 'bg-surface-container-low text-on-surface-variant border-surface-variant hover:bg-surface-container-low/80'}`}
-            >
-              CBMI
-            </button>
-            <button
-              onClick={() => handleModelChange('cblai')}
-              className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all duration-200 border ${activeModel.id === 'cblai' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : 'bg-surface-container-low text-on-surface-variant border-surface-variant hover:bg-surface-container-low/80'}`}
-            >
-              CBLAI
-            </button>
-            <button
-              onClick={handleScan}
-              className="px-2.5 py-1 rounded-full text-[10px] font-bold transition-all duration-200 border bg-surface-container-low text-on-surface-variant border-surface-variant hover:bg-surface-container-low/80"
-              title="Scan Lab Report"
-            >
-              <Icon name="upload_file" size={12} />
-            </button>
-          </div>
-        </div>
+      {/* BioLeg Clock Section — stunning glass clock with prominent scan at bottom */}
+      <section className="relative overflow-hidden rounded-[30px] p-5 bg-gradient-to-br from-surface-container-low to-white shadow-[0_20px_40px_-12px_rgba(0,54,65,0.25)] border border-surface-variant/50 animate-in fade-in slide-in-from-bottom-4 duration-500 ease-out">
+        {/* Decorative glow blobs */}
+        <div className="absolute -top-24 -right-16 w-64 h-64 rounded-full bg-primary-fixed/40 blur-[100px] pointer-events-none" />
+        <div className="absolute bottom-1/3 left-12 w-48 h-48 rounded-full bg-secondary-fixed/30 blur-[80px] pointer-events-none" />
+        <div className="absolute top-1/4 left-8 w-32 h-32 rounded-full bg-tertiary-fixed/40 blur-[60px] pointer-events-none" />
 
-        {/* Live bio-age readout strip */}
-        <div className="flex items-center justify-between gap-3 min-[400px]:flex-col min-[400px]:items-end min-[400px]:gap-3 mb-2">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-12 h-12 rounded-full bg-primary-fixed flex items-center justify-center text-primary shadow-sm shrink-0">
-              <Icon name="timer" size={24} fill={1} />
+        <div className="relative z-10 flex flex-col items-center gap-4 min-w-0">
+          {/* Header */}
+          <div className="flex items-center justify-between gap-3 w-full px-2 mb-1">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-2xl bg-primary-fixed flex items-center justify-center text-primary shadow-sm shrink-0">
+                <Icon name="timer" size={22} fill={1} />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-headline-md text-on-surface font-bold leading-tight">{t(lang, 'biolegClock')}</h3>
+                <p className="text-[11px] text-on-surface-variant font-medium">{t(lang, 'bioClockSubtitle')}</p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <p className="text-[10px] uppercase tracking-wide text-on-surface-variant font-semibold">{t(lang, 'bioLegAge')}</p>
-              <span className="text-3xl font-black text-primary whitespace-nowrap">{results.bioAge.toFixed(1)} {t(lang, 'yrs')}</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => handleModelChange('cbmi')}
+                className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all duration-200 border ${activeModel.id === 'cbmi' ? 'bg-primary text-on-primary shadow-xs shadow-primary/40' : 'bg-surface-container-low text-on-surface-variant border-surface-variant hover:bg-surface-container-low/80'}`}
+              >
+                CBMI
+              </button>
+              <button
+                onClick={() => handleModelChange('cblai')}
+                className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all duration-200 border ${activeModel.id === 'cblai' ? 'bg-primary text-on-primary shadow-xs shadow-primary/40' : 'bg-surface-container-low text-on-surface-variant border-surface-variant hover:bg-surface-container-low/80'}`}
+              >
+                CBLAI
+              </button>
             </div>
           </div>
-          <div className="flex items-center gap-2 min-w-0 shrink-0">
-            <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full whitespace-nowrap ${results.deltaAge <= 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-tertiary-fixed text-on-tertiary-fixed-variant'}`}>
-              {results.deltaAge > 0 ? t(lang, 'yrsVsChrono', { n: `+${results.deltaAge.toFixed(1)}` }) : t(lang, 'yrsVsChrono', { n: results.deltaAge.toFixed(1) })}
-            </span>
-          </div>
-        </div>
 
-        {/* The BioLeg Clock Gauge */}
-        <div className="w-full max-w-[460px] mx-auto">
-          <BioLegClockGauge lang={lang} model={activeModel} calcResult={results} />
-        </div>
+          {/* Live bio-age readout strip */}
+          <div className="flex items-center justify-between gap-4 min-[400px]:flex-col min-[400px]:items-center min-[400px]:gap-3 w-full px-2">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-2xl bg-primary-fixed flex items-center justify-center text-primary shadow-sm shrink-0">
+                <Icon name="timer" size={22} fill={1} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] uppercase tracking-wider text-on-surface-variant font-semibold">{t(lang, 'bioLegAge')}</p>
+                <span className="text-3xl font-black text-primary whitespace-nowrap">{results.bioAge.toFixed(1)} {t(lang, 'yrs')}</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 min-w-0 shrink-0">
+              <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full whitespace-nowrap ${results.deltaAge <= 0 ? 'bg-emerald-50 border border-emerald-100 text-emerald-700 shadow-sm shadow-emerald-500/30' : 'bg-tertiary-fixed border border-tertiary/30 text-on-tertiary-fixed-variant shadow-sm'}`}>
+                {results.deltaAge > 0 ? t(lang, 'yrsVsChrono', { n: `+${results.deltaAge.toFixed(1)}` }) : t(lang, 'yrsVsChrono', { n: results.deltaAge.toFixed(1) })}
+              </span>
+            </div>
+          </div>
 
-        {/* Key metric chips under the clock */}
-        <div className="grid grid-cols-3 gap-1.5 min-[360px]:gap-2">
-          <div className="rounded-xl bg-surface-container-low px-1.5 py-2.5 min-[360px]:px-2.5 text-center min-w-0">
-            <p className="text-[10px] uppercase tracking-wide text-on-surface-variant font-semibold leading-tight">{t(lang, 'chronoAge')}</p>
-            <p className="text-headline-md text-on-surface mt-1 whitespace-nowrap">{data.chronoAge} {t(lang, 'yrs')}</p>
+          {/* The BioLeg Clock Gauge */}
+          <div className="w-full max-w-[460px] mx-auto mt-2">
+            <BioLegClockGauge lang={lang} model={activeModel} calcResult={results} />
           </div>
-          <div className="rounded-xl bg-surface-container-low px-1.5 py-2.5 min-[360px]:px-2.5 text-center min-w-0">
-            <p className="text-[10px] uppercase tracking-wide text-on-surface-variant font-semibold leading-tight">{t(lang, 'bioLegAge')}</p>
-            <p className="text-headline-md text-primary mt-1 whitespace-nowrap">{results.bioAge.toFixed(1)} {t(lang, 'yrs')}</p>
-          </div>
-          <div className="rounded-xl bg-surface-container-low px-1.5 py-2.5 min-[360px]:px-2.5 text-center min-w-0">
-            <p className="text-[10px] uppercase tracking-wide text-on-surface-variant font-semibold leading-tight">{t(lang, 'ageGap')}</p>
-            <p className={`text-headline-md mt-1 whitespace-nowrap ${results.deltaAge <= 0 ? 'text-secondary' : 'text-tertiary'}`}>{results.deltaAge > 0 ? '+' : ''}{results.deltaAge.toFixed(1)} {t(lang, 'yrs')}</p>
-          </div>
-        </div>
 
-        {/* Interpretation note */}
-        <div className={`p-3 rounded-xl border flex items-start gap-3 ${results.deltaAge <= 0 ? 'bg-emerald-50 border-emerald-100 text-emerald-800' : 'bg-tertiary-fixed/50 border-tertiary/15 text-on-tertiary-fixed-variant'}`}>
-          <Icon name="auto_awesome" size={20} fill={1} className={results.deltaAge <= 0 ? 'text-emerald-600' : 'text-tertiary'} />
-          <div className="text-xs leading-relaxed">
-            {results.deltaAge <= 0
-              ? t(lang, 'clockOk')
-              : t(lang, 'clockGap', { n: Math.abs(results.deltaAge).toFixed(1) })}
+          {/* Key metric chips under the clock */}
+          <div className="grid grid-cols-3 gap-2 w-full px-2 min-[360px]:gap-2.5">
+            <div className="rounded-2xl bg-white/60 backdrop-blur-sm border border-surface-variant/30 px-2 py-2.5 text-center min-w-0 shadow-sm">
+              <p className="text-[10px] uppercase tracking-wider text-on-surface-variant font-semibold leading-tight">{t(lang, 'chronoAge')}</p>
+              <p className="text-headline-md text-on-surface mt-1 whitespace-nowrap font-bold">{data.chronoAge} {t(lang, 'yrs')}</p>
+            </div>
+            <div className="rounded-2xl bg-white/60 backdrop-blur-sm border border-surface-variant/30 px-2 py-2.5 text-center min-w-0 shadow-sm">
+              <p className="text-[10px] uppercase tracking-wider text-on-surface-variant font-semibold leading-tight">{t(lang, 'bioLegAge')}</p>
+              <p className="text-headline-md text-primary mt-1 whitespace-nowrap font-bold">{results.bioAge.toFixed(1)} {t(lang, 'yrs')}</p>
+            </div>
+            <div className="rounded-2xl bg-white/60 backdrop-blur-sm border border-surface-variant/30 px-2 py-2.5 text-center min-w-0 shadow-sm">
+              <p className="text-[10px] uppercase tracking-wider text-on-surface-variant font-semibold leading-tight">{t(lang, 'ageGap')}</p>
+              <p className={`text-headline-md mt-1 whitespace-nowrap font-bold ${results.deltaAge <= 0 ? 'text-secondary' : 'text-tertiary'}`}>{results.deltaAge > 0 ? '+' : ''}{results.deltaAge.toFixed(1)} {t(lang, 'yrs')}</p>
+            </div>
           </div>
-        </div>
-      </GlassCard>
 
-      {/* Primary Edit Bio Data button — directly below the BioLeg clock, opens dropdown panel */}
+          {/* Interpretation note */}
+          <div className={`w-full p-3.5 rounded-2xl border flex items-start gap-3 mt-2 px-2 ${results.deltaAge <= 0 ? 'bg-emerald-50/60 border-emerald-100 text-emerald-800 shadow-sm shadow-emerald-500/20' : 'bg-tertiary-fixed/60 border-tertiary/30 text-on-tertiary-fixed-variant shadow-sm'}`}>
+            <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${results.deltaAge <= 0 ? 'bg-emerald-100 text-emerald-600' : 'bg-tertiary/20 text-tertiary'}`}>
+              <Icon name="auto_awesome" size={18} fill={1} />
+            </div>
+            <div className="text-xs leading-relaxed min-w-0">
+              {results.deltaAge <= 0
+                ? t(lang, 'clockOk')
+                : t(lang, 'clockGap', { n: Math.abs(results.deltaAge).toFixed(1) })}
+            </div>
+          </div>
+
+          {/* Scan lab report button — bottom of clock */}
+          <button
+            onClick={handleScan}
+            className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-4 rounded-[24px] bg-gradient-to-br from-primary to-secondary text-on-primary font-bold text-label-lg shadow-xl shadow-primary/35 hover:from-secondary hover:to-primary hover:shadow-primary/50 active:scale-[0.97] transition-all duration-300 border border-white/30 backdrop-blur-sm"
+            title="Scan Lab Report"
+          >
+            <div className="flex items-center justify-center gap-1">
+              <Icon name="upload_file" size={20} fill={1} />
+              <span>{t(lang, 'scanNow')}</span>
+            </div>
+            <span className="text-[12px] opacity-90">{t(lang, 'autoApplyBio')}</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Primary Edit Bio Data button — directly below the BioLeg clock */}
       <div className="flex justify-center mb-3">
         <button
           onClick={() => setShowEditPanel(true)}
-          className="w-full max-w-sm inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-gradient-to-br from-primary to-secondary text-on-primary font-label-lg font-bold shadow-lg shadow-primary/30 hover:shadow-primary/50 active:scale-[0.97] transition-all duration-200 border border-white/40"
+          className="w-full max-w-sm inline-flex items-center justify-center gap-2.5 px-6 py-4 rounded-[24px] bg-gradient-to-br from-secondary to-tertiary-fixed-dim text-on-secondary font-bold text-label-lg shadow-xl shadow-secondary/25 hover:shadow-secondary/40 active:scale-[0.97] transition-all duration-300 border border-white/30 backdrop-blur-sm"
         >
-          <Icon name="edit" size={18} fill={1} />
+          <Icon name="edit" size={20} fill={1} />
           <span>{t(lang, 'editBioData')}</span>
         </button>
       </div>
@@ -1072,20 +1189,20 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
       <div className="grid grid-cols-2 gap-2 mb-3">
         <button
           onClick={handleScan}
-          className="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-surface-container-low border border-outline-variant/30 text-on-surface-variant font-medium hover:bg-surface-container-low/80 transition-all"
+          className="flex items-center justify-center gap-2 px-4 py-3 rounded-[20px] bg-white/70 backdrop-blur-sm border border-surface-variant/40 text-on-surface-variant font-medium shadow-md hover:bg-surface-container-low hover:shadow-lg transition-all duration-300 active:scale-95"
           title="Scan Lab Report"
         >
-          <Icon name="upload_file" size={16} fill={1} />
+          <Icon name="upload_file" size={17} fill={1} />
           <span>{t(lang, 'uploadReport')}</span>
         </button>
         <button
           onClick={() => {
             setShowEditPanel(true);
           }}
-          className="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-surface-container-low border border-outline-variant/30 text-on-surface-variant font-medium hover:bg-surface-container-low/80 transition-all"
+          className="flex items-center justify-center gap-2 px-4 py-3 rounded-[20px] bg-white/70 backdrop-blur-sm border border-surface-variant/40 text-on-surface-variant font-medium shadow-md hover:bg-surface-container-low hover:shadow-lg transition-all duration-300 active:scale-95"
           title="Load benchmark case"
         >
-          <Icon name="flag" size={16} fill={1} />
+          <Icon name="flag" size={17} fill={1} />
           <span>{t(lang, 'loadBenchmark')}</span>
         </button>
       </div>
@@ -1109,10 +1226,11 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
         <StatPill icon="local_fire_department" iconClass="bg-secondary-container text-on-secondary-container" value={t(lang, 'streakDays', { n: data.streak })} label={t(lang, 'dayStreak')} />
       </section>
 
-      <GlassCard className="p-4">
-        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 mb-3">
+      <GlassCard className="p-4 space-y-3 relative overflow-hidden rounded-[24px] border border-surface-variant/40 bg-white/70 backdrop-blur-sm animate-in fade-in slide-in-from-bottom-4 duration-500 ease-out">
+        <div className="absolute -top-4 -right-4 w-20 h-20 rounded-full bg-secondary-fixed/20 blur-[60px] pointer-events-none" />
+        <div className="relative z-10 flex flex-wrap items-start justify-between gap-x-3 gap-y-2 mb-3">
           <div className="min-w-0">
-            <h2 className="text-headline-md text-on-surface">{t(lang, 'painMobilityTrend')}</h2>
+            <h2 className="text-headline-md text-on-surface font-bold">{t(lang, 'painMobilityTrend')}</h2>
             <p className="text-body-sm text-on-surface-variant mt-0.5">{t(lang, 'trendSub')}</p>
           </div>
           <div className="flex items-center gap-3 text-[12px] font-medium text-on-surface-variant shrink-0">
@@ -1120,7 +1238,7 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
             <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-secondary" />{t(lang, 'legendRom')}</span>
           </div>
         </div>
-        <div className="rounded-xl bg-surface-container-low/60 p-2">
+        <div className="relative z-10 rounded-2xl bg-white/50 p-2 border border-surface-variant/20 shadow-sm">
           <svg className="w-full h-40" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={t(lang, 'painChartLabel')}>
             <defs>
               <linearGradient id="romFill" x1="0" x2="0" y1="0" y2="1">
@@ -1150,15 +1268,16 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
         </div>
       </GlassCard>
 
-      <GlassCard className="p-4 space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+      <GlassCard className="p-4 space-y-3 relative overflow-hidden rounded-[24px] border border-surface-variant/40 bg-white/70 backdrop-blur-sm animate-in fade-in slide-in-from-bottom-4 duration-500 ease-out delay-100">
+        <div className="absolute -top-4 -right-4 w-20 h-20 rounded-full bg-primary-fixed/20 blur-[60px] pointer-events-none" />
+        <div className="relative z-10 flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
           <div className="min-w-0">
-            <h2 className="text-headline-md text-on-surface">{t(lang, 'logTodaysPain')}</h2>
+            <h2 className="text-headline-md text-on-surface font-bold">{t(lang, 'logTodaysPain')}</h2>
             <p className="text-body-sm text-on-surface-variant mt-0.5">{t(lang, 'logPainSub')}</p>
           </div>
           <div className={`px-2.5 py-1 rounded-full text-label-md whitespace-nowrap ${painMeta.badge}`}>{painVal} • {painMeta.label}</div>
         </div>
-        <div className="relative pt-1">
+        <div className="relative z-10 pt-1">
           <div className="w-full h-2 rounded-full bg-gradient-to-r from-secondary via-primary-fixed-dim to-error" />
           <input type="range" min="0" max="10" value={painVal} onChange={(e) => setPainVal(Number(e.target.value))} className="absolute inset-x-0 top-0 w-full h-6 opacity-0 cursor-pointer" aria-label={t(lang, 'painScoreLabel')} />
           <div className="pointer-events-none absolute top-[-5px] w-6 h-6 rounded-full bg-surface-container-lowest border-2 border-primary shadow-md flex items-center justify-center text-[10px] font-bold text-on-surface" style={{ left: `calc(${(painVal / 10) * 100}% - 12px)` }}>
@@ -1170,29 +1289,30 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-1">
           <span className={`text-label-sm text-secondary transition-opacity duration-200 ${saved ? 'opacity-100' : 'opacity-0'}`}>{t(lang, 'savedToLog')}</span>
-          <button onClick={saveCheckin} className="px-4 py-2 rounded-full bg-primary text-on-primary text-label-md active-scale transition-transform whitespace-nowrap">{t(lang, 'saveCheckin')}</button>
+          <button onClick={saveCheckin} className="px-4 py-2 rounded-[16px] bg-primary text-on-primary text-label-md font-medium shadow-sm hover:bg-primary/90 active:scale-95 transition-all">{t(lang, 'saveCheckin')}</button>
         </div>
       </GlassCard>
 
-      <GlassCard className="p-4 space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+      <GlassCard className="p-4 space-y-3 relative overflow-hidden rounded-[24px] border border-surface-variant/40 bg-white/70 backdrop-blur-sm animate-in fade-in slide-in-from-bottom-4 duration-500 ease-out delay-200">
+        <div className="absolute -top-4 -right-4 w-20 h-20 rounded-full bg-tertiary-fixed-dim/20 blur-[60px] pointer-events-none" />
+        <div className="relative z-10 flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
           <div className="min-w-0">
-            <h2 className="text-headline-md text-on-surface">{t(lang, 'recoveryNotes')}</h2>
+            <h2 className="text-headline-md text-on-surface font-bold">{t(lang, 'recoveryNotes')}</h2>
             <p className="text-body-sm text-on-surface-variant mt-0.5">{t(lang, 'notesSub')}</p>
           </div>
           <span className="text-label-sm text-on-surface-variant shrink-0">{t(lang, 'privateNote')}</span>
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="relative z-10 flex flex-wrap gap-1.5">
           {['noteTag1', 'noteTag2', 'noteTag3', 'noteTag4'].map((tagKey) => {
             const tag = t(lang, tagKey);
             return (
-              <button key={tagKey} onClick={() => setNote((n) => (n.includes(tag) ? n : `${n} ${tag}.`))} className={`px-2.5 py-1 rounded-full text-label-sm transition-all duration-200 ${note.includes(tag) ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-low text-on-surface-variant hover:bg-secondary-container hover:text-on-secondary-container'}`}>
+              <button key={tagKey} onClick={() => setNote((n) => (n.includes(tag) ? n : `${n} ${tag}.`))} className={`px-2.5 py-1 rounded-full text-label-sm transition-all duration-200 ${note.includes(tag) ? 'bg-secondary-container text-on-secondary-container shadow-sm' : 'bg-white/60 border border-surface-variant/40 text-on-surface-variant hover:bg-secondary-container hover:text-on-secondary-container hover:shadow-sm'}`}>
                 {tag}
               </button>
             );
           })}
         </div>
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={t(lang, 'notesPlaceholder')} rows={3} className="w-full rounded-xl bg-surface-container-low p-3 text-body-md text-on-surface placeholder:text-on-surface-variant/70 outline-none focus:ring-2 focus:ring-primary/20" />
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={t(lang, 'notesPlaceholder')} rows={3} className="w-full rounded-[20px] bg-white/60 border border-surface-variant/30 p-3 text-body-md text-on-surface placeholder:text-on-surface-variant/70 outline-none focus:ring-2 focus:ring-primary/20 transition-all" />
       </GlassCard>
 
       {/* BioLeg Edit Data Panel — dropdown below the clock */}
@@ -1734,15 +1854,19 @@ export default function App() {
 
       // If model changed, reset biomarker values to the new model's presets
       if (updates.activeModelId !== undefined && updates.activeModelId !== activeModelId) {
-        next.biomarkerValues = defaultBiomarkersFromModel(modelForCalc).map((b) => ({
+        const newDefaults = defaultBiomarkersFromModel(modelForCalc);
+        next.biomarkerValues = newDefaults.map((b) => ({
           ...b,
           value: b.presetMrBose,
         }));
         // Apply the user's edited values on top of the new model's presets
         if (updates.biomarkerValues) {
+          // updates.biomarkerValues is an array of {id, value} — convert to a lookup map
+          const editMap = {};
+          (updates.biomarkerValues || []).forEach((b) => { editMap[b.id] = b.value; });
           next.biomarkerValues = next.biomarkerValues.map((b) => {
-            if (updates.biomarkerValues[b.id] !== undefined) {
-              return { ...b, value: updates.biomarkerValues[b.id] };
+            if (editMap[b.id] !== undefined) {
+              return { ...b, value: editMap[b.id] };
             }
             return b;
           });

@@ -1,9 +1,8 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { RefreshCw, CheckCircle2, Search, Filter, X, Activity, TrendingUp, Save } from 'lucide-react';
+import React, { useCallback, useMemo, useState, useEffect } from 'react';
+import { RefreshCw, CheckCircle2, Search, Filter, X, Activity } from 'lucide-react';
 import { calculateModelResults, calculateZScore, SEVERITY_COLORS } from './calculator';
 import { MODELS, getModelById } from './models';
 import { t } from '../i18n';
-import { savePatientData } from '../storage';
 
 function Icon({ name, size = 20, fill = 0, className = '' }) {
   return (
@@ -43,6 +42,19 @@ export function BioLegEditPanel({
   const [savedToast, setSavedToast] = useState(false);
   const [modelId, setModelId] = useState(activeModel.id);
 
+  // Whenever the panel opens or props change, re-sync internal state from data so values always display correctly
+  useEffect(() => {
+    if (!isOpen) return;
+    setChronoAge(data.chronoAge);
+    const map = {};
+    (data.biomarkerValues || []).forEach((b) => { map[b.id] = Number(b.value); });
+    setBiomarkerValues(map);
+    setModelId(activeModel.id);
+    setSearchQuery('');
+    setFilterDomain('ALL');
+    setSavedToast(false);
+  }, [data, activeModel, isOpen]);
+
   const model = useMemo(() => getModelById(modelId), [modelId]);
 
   // Recalculate results whenever inputs change (live preview)
@@ -70,17 +82,6 @@ export function BioLegEditPanel({
     }).filter(Boolean);
   }, [model, filterDomain, searchQuery]);
 
-  const handleOpen = useCallback(() => {
-    setChronoAge(data.chronoAge);
-    const map = {};
-    (data.biomarkerValues || []).forEach((b) => { map[b.id] = Number(b.value); });
-    setBiomarkerValues(map);
-    setSearchQuery('');
-    setFilterDomain('ALL');
-    setOpen(true);
-    setSavedToast(false);
-  }, [data]);
-
   const handleClose = useCallback(() => {
     setOpen(false);
     onClose();
@@ -107,9 +108,8 @@ export function BioLegEditPanel({
       activeModelId: modelId, // sync the model selected in the edit panel
     });
 
-    // Persist immediately to localStorage
-    const updated = { ...data, chronoAge, biomarkerValues: nextBiomarkers, activeModelId: modelId };
-    savePatientData(updated);
+    // The main App's auto-save effect will persist to localStorage
+    // with the recalculated bioAge after the state update completes.
 
     setSavedToast(true);
     setTimeout(() => setSavedToast(false), 2000);
