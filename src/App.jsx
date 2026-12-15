@@ -15,7 +15,10 @@ import {
   exportPatientData,
   importPatientData,
   clearPatientData,
-} from './storage';
+  listPatients,
+  onAuthState,
+} from './firestoreStorage';
+import { auth, signIn, signUp, logOut } from './firebase';
 
 // Configure pdf.js worker for PDF page rendering
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
@@ -1795,8 +1798,33 @@ function MedsPage({ data, onUpdateData, navTo, lang = 'en', activeModel, handleM
   );
 }
 
-function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, activeModel, handleModelChange, setShowAIReportModal }) {
+function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, activeModel, handleModelChange, setShowAIReportModal, user, onSignOut, patientName, setPatientName }) {
+  const [authMode, setAuthMode] = useState('signin'); // 'signin' | 'signup'
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authMessage, setAuthMessage] = useState('');
+
   const bio = useMemo(() => calcBioLeg(activeModel, biomarkerValuesToMap(data.biomarkerValues), data.chronoAge, 1.0), [data.biomarkerValues, data.chronoAge, activeModel]);
+
+  const handleAuth = async (e) => {
+    e.preventDefault();
+    setAuthLoading(true);
+    setAuthMessage('');
+    try {
+      if (authMode === 'signup') {
+        await signUp(email, password);
+      } else {
+        await signIn(email, password);
+      }
+      setAuthMessage(authMode === 'signup' ? 'Account created — welcome!' : 'Signed in.');
+    } catch (err) {
+      setAuthMessage(err?.message || 'Authentication failed. Try again.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
 
   return (
     <PageShell lang={lang} title={t(lang, 'page_profile')} onBack={() => navTo('home')} navActive="profile" onSelectNav={navTo}>
@@ -1808,12 +1836,17 @@ function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, act
           <div className="w-24 h-24 rounded-full overflow-hidden ring-4 ring-on-primary/30 shadow-xl bg-on-primary/15">
             <img className="w-full h-full object-cover" src="https://images.unsplash.com/photo-1544025162-d76694265947?w=200&q=70&auto=format&fit=crop" alt={t(lang, 'page_profile')} />
           </div>
-          <h2 className="mt-3 text-headline-md text-on-primary">{data.patientName}</h2>
+          <h2 className="mt-3 text-headline-md text-on-primary font-semibold">{data.patientName}</h2>
           <p className="text-body-sm text-on-primary/85 mt-0.5">{t(lang, 'patientRole')}</p>
           <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-on-primary/15 text-on-primary max-w-full">
             <Icon name="verified" size={14} fill={1} className="shrink-0" />
             <span className="text-label-sm leading-tight">{t(lang, 'activePlan')}</span>
           </div>
+          {user ? (
+            <p className="text-xs text-on-primary/60 mt-2 px-2 py-1 rounded-full bg-on-primary/10">
+              {t(lang, 'dataSynced', { name: user.email.split('@')[0] })}
+            </p>
+          ) : null}
         </div>
       </section>
 
@@ -1838,7 +1871,7 @@ function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, act
           { icon: 'badge', label: t(lang, 'patientId'), value: data.patientId },
           { icon: 'calendar_today', label: t(lang, 'chronoAge'), value: t(lang, 'chronoAgeYears', { n: data.chronoAge }) },
           { icon: 'local_fire_department', label: t(lang, 'recoveryDay'), value: t(lang, 'dayN', { n: data.recoveryDay }) },
-          { icon: 'description', label: t(lang, 'dataStored'), value: t(lang, 'dataStoredLocal') },
+          { icon: 'description', label: t(lang, 'dataStored'), value: user ? t(lang, 'dataSynced', { name: user.email.split('@')[0] }) : t(lang, 'dataStoredLocal') },
         ].map((row, idx, arr) => (
           <div key={row.label} className={`flex items-center justify-between gap-3 px-3 py-2.5 ${idx < arr.length - 1 ? 'border-b border-outline-variant/20' : ''}`}>
             <div className="flex items-center gap-3 min-w-0">
@@ -1866,7 +1899,7 @@ function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, act
         <input type="file" accept=".json" className="hidden" id="import-file" onChange={(e) => {
           const f = e.target.files?.[0];
           if (!f) return;
-          importPatientData(f).then((parsed) => {
+          importPatientData(f, patientName).then((parsed) => {
             onUpdateData?.(parsed);
           });
         }} />
@@ -1879,7 +1912,7 @@ function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, act
             <span className="leading-tight">{t(lang, 'aiGenerateBtn')}</span>
           </button>
           <div className="grid grid-cols-2 gap-2">
-            <button onClick={() => exportPatientData(data)} className="py-3 rounded-xl bg-surface-container-low text-on-surface text-label-md border border-outline-variant/30 hover:bg-surface-container-low/80 active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-1.5">
+            <button onClick={() => exportPatientData(data, patientName)} className="py-3 rounded-xl bg-surface-container-low text-on-surface text-label-md border border-outline-variant/30 hover:bg-surface-container-low/80 active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-1.5">
               <Icon name="download" size={16} fill={1} />
               <span className="leading-tight">{t(lang, 'exportBackup')}</span>
             </button>
@@ -1888,7 +1921,7 @@ function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, act
             </label>
           </div>
         </div>
-        <button onClick={() => { if (window.confirm(t(lang, 'resetConfirm'))) { clearPatientData(); window.location.reload(); } }} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-tertiary-fixed text-on-tertiary-fixed-variant text-label-md font-medium hover:bg-tertiary-fixed-dim transition-all duration-200 active:scale-[0.98]">
+        <button onClick={() => { if (window.confirm(t(lang, 'resetConfirm'))) { clearPatientData(patientName); window.location.reload(); } }} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-tertiary-fixed text-on-tertiary-fixed-variant text-label-md font-medium hover:bg-tertiary-fixed-dim transition-all duration-200 active:scale-[0.98]">
           <Icon name="delete" size={14} /> {t(lang, 'resetData')}
         </button>
       </section>
@@ -1896,6 +1929,78 @@ function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, act
       <section className="glass-card rounded-2xl p-4">
         <h3 className="text-headline-md text-on-surface">{t(lang, 'careTeam')}</h3>
         <p className="text-body-sm text-on-surface-variant mt-1">{t(lang, 'careTeamBody')}</p>
+      </section>
+
+      {/* Account — Firebase Authentication (email/password) */}
+      <section className="glass-card rounded-2xl p-4 space-y-3">
+        <h3 className="text-headline-md text-on-surface">Account</h3>
+        <p className="text-body-sm text-on-surface-variant mt-1">
+          {user ? `Signed in as ${user.email}` : 'Sign in to sync your recovery data across devices.'}
+        </p>
+
+        {!user ? (
+          <form onSubmit={handleAuth} className="space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className="text-label-md text-on-surface-variant block mb-1">Email</span>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20"
+                  placeholder="you@example.com"
+                />
+              </label>
+              <label className="block">
+                <span className="text-label-md text-on-surface-variant block mb-1">Password</span>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20"
+                  placeholder="••••••"
+                />
+              </label>
+            </div>
+            {authMessage && (
+              <p className={`text-label-sm text-center rounded-lg px-3 py-2 ${authLoading ? 'bg-surface-container-low text-on-surface-variant' : authMessage.startsWith('Account') || authMessage.startsWith('Signed') ? 'bg-emerald-50/60 border border-emerald-100 text-emerald-800' : 'bg-tertiary-fixed/60 border border-tertiary/30 text-on-tertiary-fixed-variant'}`}>
+                {authMessage}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={authLoading}
+              className="w-full py-3 rounded-xl bg-primary text-on-primary text-label-md font-medium shadow-md hover:bg-primary/90 active:scale-[0.98] transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+            >
+              {authLoading ? 'Working…' : authMode === 'signup' ? 'Create account' : 'Sign in'}
+            </button>
+            <p className="text-label-sm text-center text-on-surface-variant">
+              {authMode === 'signup' ? 'Already have an account?' : 'New to OPTM?'}&nbsp;
+              <button
+                type="button"
+                onClick={() => setAuthMode(authMode === 'signup' ? 'signin' : 'signup')}
+                className="text-primary underline underline-offset-4 hover:text-primary/80 font-medium"
+              >
+                {authMode === 'signup' ? 'Sign in' : 'Create account'}
+              </button>
+            </p>
+          </form>
+        ) : (
+          <button
+            onClick={async () => {
+              await onSignOut();
+              setEmail('');
+              setPassword('');
+              setAuthMessage('');
+            }}
+            className="w-full py-3 rounded-xl bg-tertiary-fixed text-on-tertiary-fixed-variant text-label-md font-medium hover:bg-tertiary-fixed-dim transition-all"
+          >
+            Sign out
+          </button>
+        )}
       </section>
     </PageShell>
   );
@@ -1907,22 +2012,37 @@ export default function App() {
   const [hydrated, setHydrated] = useState(false);
   const [lang, setLang] = useState('en');
   const [activeModelId, setActiveModelId] = useState('cbmi');
+  const [patientName, setPatientName] = useState(defaultData.patientName);
+  const [patients, setPatients] = useState([]);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [showAIReportModal, setShowAIReportModal] = useState(false);
   const [showScanSuccess, setShowScanSuccess] = useState(false);
+  const [user, setUser] = useState(null);
 
   const activeModel = MODELS.find((m) => m.id === activeModelId) || CBMI_MODEL;
 
-  // Load persisted data from local device on mount
+  // Load persisted data on mount, then re-load whenever Firebase auth state
+  // changes (sign in / sign out) so each user's data comes from their own
+  // users/{uid}/patients/{patientName} document in Firestore, falling back to
+  // localStorage when no user is signed in.
   useEffect(() => {
-    const saved = loadPatientData(defaultData);
-    setData(saved);
-    if (saved.activeModelId) {
-      setActiveModelId(saved.activeModelId);
-    }
-    setLang(loadLanguage());
-    setHydrated(true);
-  }, []);
+    const unsubscribe = onAuthState(async (firebaseUser) => {
+      setUser(firebaseUser);
+      const saved = await loadPatientData(defaultData, patientName);
+      setData(saved);
+      if (saved && saved.activeModelId) {
+        setActiveModelId(saved.activeModelId);
+      }
+      setLang(loadLanguage());
+      setHydrated(true);
+      // Refresh the list of known patients so the patient switcher stays current.
+      try {
+        const all = await listPatients(patientName);
+        setPatients(all.map((p) => p.patientName || p.id));
+      } catch { /* ignore list errors */ }
+    });
+    return () => unsubscribe();
+  }, [patientName]);
 
   const onUpdateData = useCallback((updates) => {
     setData((prev) => {
@@ -1977,7 +2097,7 @@ export default function App() {
       clearTimeout(saveDebounceRef.current);
     }
     saveDebounceRef.current = setTimeout(() => {
-      savePatientData(data);
+      savePatientData(data, patientName);
       saveDebounceRef.current = null;
     }, 500);
     return () => {
@@ -1992,13 +2112,13 @@ export default function App() {
   // never lost even when the user leaves before the debounce timer fires.
   useEffect(() => {
     const flushSave = () => {
-      savePatientData(data);
+      savePatientData(data, patientName);
     };
     window.addEventListener('beforeunload', flushSave);
     return () => {
       window.removeEventListener('beforeunload', flushSave);
     };
-  }, [data]);
+  }, [data, patientName]);
 
   const onChangeLang = useCallback((next) => {
     setLang(next);
@@ -2103,7 +2223,22 @@ export default function App() {
       )}
       {page === 'care-plan' && <CarePlanPage data={data} onUpdateData={onUpdateData} navTo={navTo} lang={lang} activeModel={activeModel} handleModelChange={handleModelChange} />}
       {page === 'meds' && <MedsPage data={data} onUpdateData={onUpdateData} navTo={navTo} lang={lang} activeModel={activeModel} handleModelChange={handleModelChange} />}
-      {page === 'profile' && <ProfilePage data={data} navTo={navTo} onUpdateData={onUpdateData} lang={lang} onChangeLang={onChangeLang} activeModel={activeModel} handleModelChange={handleModelChange} setShowAIReportModal={setShowAIReportModal} />}
+      {page === 'profile' && (
+        <ProfilePage
+          data={data}
+          navTo={navTo}
+          onUpdateData={onUpdateData}
+          lang={lang}
+          onChangeLang={onChangeLang}
+          activeModel={activeModel}
+          handleModelChange={handleModelChange}
+          setShowAIReportModal={setShowAIReportModal}
+          user={user}
+          onSignOut={() => logOut()}
+          patientName={patientName}
+          setPatientName={setPatientName}
+        />
+      )}
 
       {/* Lab Report Scan Modal — accessible from Dashboard and Progress pages */}
       {showUploadModal && (

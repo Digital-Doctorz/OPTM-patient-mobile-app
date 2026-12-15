@@ -1,13 +1,42 @@
 // OPTM Patient App — Local-first persistence layer
 // Everything is auto-saved to the user's device (localStorage) so data
 // survives refreshes, tab closes, and re-opens. No network required.
+//
+// Each patient's data is stored under its own localStorage key so multiple
+// patients can coexist on the same device without overwriting each other.
 
-export const STORAGE_KEY = 'optm_patient_data_v1'
+export const STORAGE_PREFIX = 'optm_patient_data_v1_'
 export const STORAGE_VERSION = '1.0.0'
 
-export function loadPatientData(defaultData) {
+// Build the per-patient storage key. Falls back to 'default' if no name given.
+export function patientStorageKey(patientName = 'default') {
+  const safe = String(patientName || 'default')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '_')
+    .slice(0, 64)
+  return `${STORAGE_PREFIX}${safe}`
+}
+
+// List every patient name that has stored data on this device.
+export function listPatients() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const names = new Set()
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key && key.startsWith(STORAGE_PREFIX)) {
+        names.add(key.slice(STORAGE_PREFIX.length))
+      }
+    }
+    return Array.from(names)
+  } catch (e) {
+    console.warn('[OPTM storage] Failed to list patients', e)
+    return []
+  }
+}
+
+export function loadPatientData(defaultData, patientName = 'default') {
+  try {
+    const raw = localStorage.getItem(patientStorageKey(patientName))
     if (!raw) return defaultData
     const parsed = JSON.parse(raw)
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -40,10 +69,10 @@ function mergeDefaults(def, saved) {
   return out
 }
 
-export function savePatientData(data) {
+export function savePatientData(data, patientName = 'default') {
   try {
     const payload = { ...data, _lastSaved: Date.now(), _version: STORAGE_VERSION }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
+    localStorage.setItem(patientStorageKey(patientName), JSON.stringify(payload))
     return true
   } catch (e) {
     console.warn('[OPTM storage] Failed to save to localStorage', e)
@@ -51,12 +80,13 @@ export function savePatientData(data) {
   }
 }
 
-export function exportPatientData(data) {
+export function exportPatientData(data, patientName = 'default') {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `OPTM-Patient-Data-${new Date().toISOString().slice(0, 10)}.json`
+  const safe = String(patientName || 'patient').replace(/[^a-z0-9_-]/gi, '_')
+  a.download = `OPTM-Patient-Data-${safe}-${new Date().toISOString().slice(0, 10)}.json`
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
@@ -78,9 +108,9 @@ export function importPatientData(file) {
   })
 }
 
-export function clearPatientData() {
+export function clearPatientData(patientName = 'default') {
   try {
-    localStorage.removeItem(STORAGE_KEY)
+    localStorage.removeItem(patientStorageKey(patientName))
     return true
   } catch (e) {
     console.warn('[OPTM storage] Failed to clear localStorage', e)

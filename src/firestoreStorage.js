@@ -1,0 +1,202 @@
+// OPTM Patient App — Firestore-backed persistence
+//
+// Mirrors the storage.js API (loadPatientData / savePatientData / ...) but
+// persists each patient's data to Firestore under users/{uid}/patients/{patientId},
+// so every patient's information lives in their own document. Falls back to
+// localStorage (storage.js) when no user is signed in, so the app keeps
+// working offline / before sign-in.
+//
+// Import this module instead of storage.js anywhere Firebase persistence is
+// wanted. App seeds it from Firebase auth state on mount.
+
+import {
+  doc,
+  getDoc,
+  setDoc,
+  collection,
+  query,
+  where,
+  getDocs,
+} from 'firebase/firestore';
+import { onAuthStateChanged } from 'firebase/auth';
+
+import {
+  loadPatientData as loadLocal,
+  savePatientData as saveLocal,
+  exportPatientData as exportLocal,
+  importPatientData as importLocal,
+  clearPatientData as clearLocal,
+  listPatients as listLocalPatients,
+} from './storage';
+import { auth, db } from './firebase';
+import { onAuthState as firebaseOnAuthState } from './firebase';
+
+const COLLECTION = 'users';
+const PATIENTS_SUB = 'patients';
+
+// Derive a Firestore-safe document id from a patient name.
+function patientDocId(patientName) {
+  return String(patientName || 'default')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '_')
+    .slice(0, 64);
+}
+
+// Strip Firestore-only metadata before returning data to the app.
+function clean(data) {
+  if (!data || typeof data !== 'object') return data;
+  if (Array.isArray(data)) return data.map(clean);
+  const out = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (key === '_firestore' || key === '_uid') continue;
+    out[key] = clean(value);
+  }
+  return out;
+}
+
+// Deep-merge saved (Firestore) data over defaults, like storage.js does.
+function mergeDefaults(def, saved) {
+  const out = { ...saved };
+  for (const key of Object.keys(def)) {
+    if (!(key in out)) {
+      out[key] = def[key];
+    } else if (
+      typeof def[key] === 'object' &&
+      def[key] !== null &&
+      !Array.isArray(def[key]) &&
+      typeof out[key] === 'object' &&
+      out[key] !== null &&
+      !Array.isArray(out[key])
+    ) {
+      out[key] = mergeDefaults(def[key], out[key]);
+    }
+  }
+  return out;
+}
+
+// Patient document path for the current user + patient name.
+function patientDocRef(userUid, patientName) {
+  return doc(db, COLLECTION, userUid, PATIENTS_SUB, patientDocId(patientName));
+}
+
+// List all patients stored for the current Firebase user.
+async function listFirestorePatients(userUid) {
+  try {
+    const q = query(collection(db, COLLECTION, userUid, PATIENTS_SUB));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ id: d.id, ...clean(d.data()) }));
+  } catch (e) {
+    console.warn('[Firestore] list patients failed', e);
+    return [];
+  }
+}
+
+// Load patient data for the current user (Firestore if signed in, else localStorage).
+export async function loadPatientData(defaultData, patientName = 'default') {
+  const user = auth.currentUser;
+  if (!user) return loadLocal(defaultData, patientName);
+  try {
+    const snap = await getDoc(patientDocRef(user.uid, patientName));
+    if (snap.exists()) return clean(snap.data());
+    // No Firestore doc yet: seed from localStorage if present, else defaults.
+    const local = loadLocal(defaultData, patientName);
+    if (Object.keys(local).length > 0) {
+      await savePatientData(local, patientName);
+      return local;
+    }
+    return defaultData;
+  } catch (e) {
+    console.warn('[Firestore] load failed, falling back to localStorage', e);
+    return loadLocal(defaultData, patientName);
+  }
+}
+
+// Save patient data (Firestore if signed in, else localStorage).
+export async function savePatientData(data, patientName = 'default') {
+  const payload = { ...data, _lastSaved: Date.now(), _uid: auth.currentUser?.uid ?? null };
+  const user = auth.currentUser;
+  if (user) {
+    try {
+      await setDoc(patientDocRef(user.uid, patientName), payload, { merge: true });
+      saveLocal(payload, patientName); // also keep a local copy for offline
+      return true;
+    } catch (e) {
+      console.warn('[Firestore] save failed, writing local only', e);
+      return saveLocal(payload, patientName);
+    }
+  }
+  return saveLocal(payload, patientName);
+}
+
+// Export current patient's data (Firestore if signed in, else localStorage).
+export async function exportPatientData(data, patientName = 'default') {
+  const user = auth.currentUser;
+  if (user) {
+    try {
+      const snap = await getDoc(patientDocRef(user.uid, patientName));
+      const firestoreData = snap.exists() ? clean(snap.data()) : data;
+      const blob = new Blob([JSON.stringify(firestoreData, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const safe = String(patientName || 'patient').replace(/[^a-z0-9_-]/gi, '_');
+      a.download = `OPTM-Patient-Data-${safe}-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      return true;
+    } catch (e) {
+      console.warn('[Firestore] export failed, exporting local data', e);
+    }
+  }
+  return exportLocal(data, patientName);
+}
+
+// Import patient data from a file (writes to Firestore if signed in).
+export async function importPatientData(file, patientName = 'default') {
+  const parsed = await importLocal(file);
+  const user = auth.currentUser;
+  if (user) {
+    try {
+      await setDoc(patientDocRef(user.uid, patientName), { ...parsed, _uid: user.uid, _lastSaved: Date.now() }, { merge: true });
+    } catch (e) {
+      console.warn('[Firestore] import write failed', e);
+    }
+  }
+  saveLocal(parsed, patientName);
+  return parsed;
+}
+
+// Clear patient data (Firestore if signed in, else localStorage).
+export async function clearPatientData(patientName = 'default') {
+  const user = auth.currentUser;
+  if (user) {
+    try {
+      await setDoc(patientDocRef(user.uid, patientName), {}, { merge: true });
+    } catch (e) {
+      console.warn('[Firestore] clear failed', e);
+    }
+  }
+  return clearLocal(patientName);
+}
+
+// List all patients (Firestore if signed in, else localStorage).
+export async function listPatients(patientName = 'default') {
+  const user = auth.currentUser;
+  if (user) {
+    try {
+      return await listFirestorePatients(user.uid);
+    } catch (e) {
+      console.warn('[Firestore] list failed, falling back to localStorage', e);
+      return listLocalPatients();
+    }
+  }
+  return listLocalPatients();
+}
+
+// Re-export Firebase's auth-state listener so callers (App.jsx) can subscribe
+// to sign-in/sign-out and load each user's patients/{patientName} document accordingly.
+export const onAuthState = firebaseOnAuthState;
+
+export { COLLECTION, PATIENTS_SUB, patientDocId };
