@@ -252,6 +252,7 @@ export function BioLegEditPanel({
                 max="120"
                 value={chronoAge}
                 onChange={(e) => handleChronoChange(e.target.value)}
+                aria-label={t(lang, 'chronologicalAge')}
                 className="w-16 text-center font-mono font-bold text-primary bg-surface-container-low border border-outline-variant/30 rounded-lg py-1.5 outline-none focus:ring-2 focus:ring-primary/20 text-[14px]"
               />
               <button
@@ -272,6 +273,7 @@ export function BioLegEditPanel({
                 step="1"
                 value={chronoAge}
                 onChange={(e) => handleChronoChange(e.target.value)}
+                aria-label={t(lang, 'chronologicalAge')}
                 className="w-full slider-thumb cursor-pointer py-1 touch-pan-x accent-primary"
               />
             </div>
@@ -414,6 +416,7 @@ export function BioLegEditPanel({
                                   step={b.step}
                                   value={currentVal}
                                   onChange={(e) => handleBmChange(b.id, +e.target.value)}
+                                  aria-label={t(lang, 'biomarkerValue')}
                                   className="w-full slider-thumb cursor-pointer py-1 touch-pan-x accent-primary"
                                 />
                                 <button
@@ -435,6 +438,7 @@ export function BioLegEditPanel({
                                     const v = parseFloat(e.target.value);
                                     if (!isNaN(v)) handleBmChange(b.id, v);
                                   }}
+                                  aria-label={t(lang, 'biomarkerValue')}
                                   className="w-16 text-right font-black text-xs text-primary bg-white border border-outline-variant/30 focus:ring-1 focus:ring-primary/30 rounded-lg px-1.5 py-1 outline-none transition-all"
                                 />
                                 <span className="text-[9px] font-bold text-slate-400 shrink-0 whitespace-nowrap">{b.unit}</span>
