@@ -60,7 +60,10 @@ export function loadPatientData(defaultData, patientName = 'default') {
   }
 }
 
-function mergeDefaults(def, saved) {
+// Deep-merge saved data over defaults so newly-added fields never come
+// back undefined. Shared by storage.js and firestoreStorage.js (the only
+// copy — do not re-implement it there).
+export function mergeDefaults(def, saved) {
   const out = { ...saved }
   for (const key of Object.keys(def)) {
     if (!(key in out)) {

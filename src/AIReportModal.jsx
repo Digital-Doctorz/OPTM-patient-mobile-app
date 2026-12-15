@@ -12,17 +12,7 @@ import { getBiomarkerClinicalInfo } from './bioleg/clinicalData';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
-function Icon({ name, size = 20, fill = 0, className = '' }) {
-  return (
-    <span
-      className={`material-symbols-outlined ${className}`}
-      style={{ fontVariationSettings: `'FILL' ${fill}, 'wght' 400, 'GRAD' 0, 'opsz' ${size}`, fontSize: size, lineHeight: 1 }}
-      aria-hidden="true"
-    >
-      {name}
-    </span>
-  );
-}
+import { Icon } from './components/Icon';
 
 export default function AIReportModal({
   isOpen,

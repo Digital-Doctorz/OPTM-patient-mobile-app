@@ -4,17 +4,7 @@ import { calculateModelResults, calculateZScore, SEVERITY_COLORS } from './calcu
 import { MODELS, getModelById } from './models';
 import { t } from '../i18n';
 
-function Icon({ name, size = 20, fill = 0, className = '' }) {
-  return (
-    <span
-      className={`material-symbols-outlined ${className}`}
-      style={{ fontVariationSettings: `'FILL' ${fill}, 'wght' 400, 'GRAD' 0, 'opsz' ${size}`, fontSize: size, lineHeight: 1 }}
-      aria-hidden="true"
-    >
-      {name}
-    </span>
-  );
-}
+import { Icon } from '../components/Icon';
 
 /**
  * BioLegEditPanel — A dropdown edit panel that slides down below the BioLeg clock.
@@ -308,10 +298,11 @@ export function BioLegEditPanel({
                   placeholder={t(lang, 'searchBiomarkers')}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label={t(lang, 'searchBiomarkers')}
                   className="w-full pl-7 pr-3 py-1.5 bg-white text-xs font-bold text-on-surface border border-outline-variant/30 rounded-lg outline-none focus:ring-1 focus:ring-primary/30 placeholder:text-on-surface-variant/50"
                 />
                 {searchQuery && (
-                  <button onClick={() => setSearchQuery('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 font-black cursor-pointer">×</button>
+                  <button onClick={() => setSearchQuery('')} aria-label={t(lang, 'clear')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 font-black cursor-pointer">×</button>
                 )}
               </div>
               <div className="flex items-center gap-1 overflow-x-auto pb-1 text-[10px] scrollbar-thin">
@@ -405,6 +396,7 @@ export function BioLegEditPanel({
                                     handleBmChange(b.id, next);
                                   }}
                                   className="w-7 h-7 rounded-lg bg-white border border-outline-variant/40 active:bg-slate-100 text-slate-700 font-black text-xs flex items-center justify-center shrink-0 cursor-pointer shadow-xs"
+                                  aria-label={`${t(lang, 'decrease')} ${b.name}`}
                                   title="Decrease"
                                 >
                                   −
@@ -416,7 +408,7 @@ export function BioLegEditPanel({
                                   step={b.step}
                                   value={currentVal}
                                   onChange={(e) => handleBmChange(b.id, +e.target.value)}
-                                  aria-label={t(lang, 'biomarkerValue')}
+                                  aria-label={`${b.name} (${b.unit})`}
                                   className="w-full slider-thumb cursor-pointer py-1 touch-pan-x accent-primary"
                                 />
                                 <button
@@ -426,6 +418,7 @@ export function BioLegEditPanel({
                                     handleBmChange(b.id, next);
                                   }}
                                   className="w-7 h-7 rounded-lg bg-white border border-outline-variant/40 active:bg-slate-100 text-slate-700 font-black text-xs flex items-center justify-center shrink-0 cursor-pointer shadow-xs"
+                                  aria-label={`${t(lang, 'increase')} ${b.name}`}
                                   title="Increase"
                                 >
                                   +
@@ -438,7 +431,7 @@ export function BioLegEditPanel({
                                     const v = parseFloat(e.target.value);
                                     if (!isNaN(v)) handleBmChange(b.id, v);
                                   }}
-                                  aria-label={t(lang, 'biomarkerValue')}
+                                  aria-label={`${b.name} (${b.unit})`}
                                   className="w-16 text-right font-black text-xs text-primary bg-white border border-outline-variant/30 focus:ring-1 focus:ring-primary/30 rounded-lg px-1.5 py-1 outline-none transition-all"
                                 />
                                 <span className="text-[9px] font-bold text-slate-400 shrink-0 whitespace-nowrap">{b.unit}</span>

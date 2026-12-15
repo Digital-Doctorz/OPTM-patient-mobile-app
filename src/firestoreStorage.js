@@ -26,6 +26,7 @@ import {
   importPatientData as importLocal,
   clearPatientData as clearLocal,
   listPatients as listLocalPatients,
+  mergeDefaults,
 } from './storage';
 import { auth, db } from './firebase';
 import { onAuthState as firebaseOnAuthState } from './firebase';
@@ -67,26 +68,6 @@ function clean(data) {
   for (const [key, value] of Object.entries(data)) {
     if (key === '_firestore' || key === '_uid') continue;
     out[key] = clean(value);
-  }
-  return out;
-}
-
-// Deep-merge saved (Firestore) data over defaults, like storage.js does.
-function mergeDefaults(def, saved) {
-  const out = { ...saved };
-  for (const key of Object.keys(def)) {
-    if (!(key in out)) {
-      out[key] = def[key];
-    } else if (
-      typeof def[key] === 'object' &&
-      def[key] !== null &&
-      !Array.isArray(def[key]) &&
-      typeof out[key] === 'object' &&
-      out[key] !== null &&
-      !Array.isArray(out[key])
-    ) {
-      out[key] = mergeDefaults(def[key], out[key]);
-    }
   }
   return out;
 }
@@ -186,7 +167,9 @@ export async function importPatientData(file, patientName = 'default') {
   const user = currentUser();
   if (user) {
     try {
-      await setDoc(patientDocRef(user.uid, patientName), { ...parsed, _uid: user.uid, _lastSaved: Date.now() }, { merge: true });
+      // Full replace (no merge) so stale fields in the existing doc cannot
+      // survive an import, matching savePatientData's replace semantics.
+      await setDoc(patientDocRef(user.uid, patientName), { ...parsed, _uid: user.uid, _lastSaved: Date.now() });
     } catch (e) {
       console.warn('[Firestore] import write failed', e);
     }

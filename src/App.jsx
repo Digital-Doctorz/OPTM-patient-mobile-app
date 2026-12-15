@@ -18,8 +18,9 @@ import {
   listPatients,
   onAuthState,
 } from './firestoreStorage';
-import { auth, signIn, signUp, logOut } from './firebase';
+import { signIn, signUp, logOut } from './firebase';
 import { savePatientData as saveLocalData } from './storage';
+import { Icon } from './components/Icon';
 
 // Configure pdf.js worker for PDF page rendering
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
@@ -220,7 +221,6 @@ const defaultData = {
   biomarkerValues: defaultBiomarkers,
   treatmentPackageId: DEFAULT_PACKAGE_ID,
   medications: [...buildPackageMeds(DEFAULT_PACKAGE_ID)],
-  manualMedications: [],
   exercises: [
     { id: 'e1', title: 'Isometric Quad Set', category: 'muscle', completed: true, duration: 30, sets: 3, reps: 10, hold: '5s', tip: 'Keep heel resting on mat' },
     { id: 'e2', title: 'Gentle Heel Slides', category: 'joint', completed: true, duration: 45, sets: 3, reps: 12, hold: '3s', tip: 'Avoid deep flexion >90°' },
@@ -357,18 +357,6 @@ async function renderPdfToImages(file, maxPages = 5, maxWidth = 1200) {
   }
   pdf.destroy();
   return images;
-}
-
-function Icon({ name, size = 20, fill = 0, className = '' }) {
-  return (
-    <span
-      className={`material-symbols-outlined ${className}`}
-      style={{ fontVariationSettings: `'FILL' ${fill}, 'wght' 400, 'GRAD' 0, 'opsz' ${size}`, fontSize: size, lineHeight: 1 }}
-      aria-hidden="true"
-    >
-      {name}
-    </span>
-  );
 }
 
 function LanguageSwitcher({ lang, onChange, labelKey = 'chooseLanguage' }) {
@@ -838,7 +826,7 @@ function ReportUploadModal({ isOpen, onClose, onExtractedValues, lang = 'en', mo
               tabIndex={0}
               onKeyDown={(e) => e.key === 'Enter' && e.target.click()}
             >
-              <input type="file" accept=".pdf,.png,.jpg,.jpeg" capture="environment" className="hidden" onChange={handleFileChange} />
+              <input type="file" accept=".pdf,.png,.jpg,.jpeg" capture="environment" className="hidden" onChange={handleFileChange} aria-label={t(lang, 'chooseFile')} />
               <div className="absolute inset-0 rounded-[18px] bg-gradient-to-b from-white/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
               <div className="relative z-10 flex flex-col items-center gap-3">
                 <div className="w-16 h-16 rounded-full bg-primary-fixed text-on-primary-fixed flex items-center justify-center shadow-lg shadow-primary/30 transition-all group-hover:scale-110 group-hover:shadow-primary/50">
@@ -1786,7 +1774,7 @@ function MedsPage({ data, onUpdateData, navTo, lang = 'en', activeModel, handleM
         </div>
         <label className="block">
           <span className="text-label-md text-on-surface-variant">{t(lang, 'selectedPackage')}</span>
-          <select value={pkgId} onChange={(e) => changePackage(e.target.value)} className="mt-1 w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20">
+          <select value={pkgId} onChange={(e) => changePackage(e.target.value)} aria-label={t(lang, 'selectedPackage')} className="mt-1 w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20">
             {Object.entries(TREATMENT_PACKAGES).map(([id, p]) => (
               <option key={id} value={id}>{pkgLabel(lang, p)}</option>
             ))}
@@ -1872,21 +1860,21 @@ function MedsPage({ data, onUpdateData, navTo, lang = 'en', activeModel, handleM
             <form onSubmit={addMedication} className="space-y-3">
               <label className="block">
                 <span className="text-label-md text-on-surface-variant">{t(lang, 'medicineName')}</span>
-                <input value={newMed.name} onChange={(e) => setNewMed({ ...newMed, name: e.target.value })} className="mt-1 w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20" placeholder="e.g. Phyto Crystal" required />
+                <input value={newMed.name} onChange={(e) => setNewMed({ ...newMed, name: e.target.value })} className="mt-1 w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20" placeholder="e.g. Phyto Crystal" aria-label={t(lang, 'medicineName')} required />
               </label>
               <div className="grid grid-cols-2 gap-2">
                 <label className="block">
                   <span className="text-label-md text-on-surface-variant">{t(lang, 'dosageInstruction')}</span>
-                  <input value={newMed.dose} onChange={(e) => setNewMed({ ...newMed, dose: e.target.value })} className="mt-1 w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20" placeholder={t(lang, 'asPrescribed')} />
+                  <input value={newMed.dose} onChange={(e) => setNewMed({ ...newMed, dose: e.target.value })} className="mt-1 w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20" placeholder={t(lang, 'asPrescribed')} aria-label={t(lang, 'dosageInstruction')} />
                 </label>
                 <label className="block">
                   <span className="text-label-md text-on-surface-variant">{t(lang, 'qtyOptional')}</span>
-                  <input value={newMed.qty} onChange={(e) => setNewMed({ ...newMed, qty: e.target.value })} className="mt-1 w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20" placeholder="1" inputMode="numeric" />
+                  <input value={newMed.qty} onChange={(e) => setNewMed({ ...newMed, qty: e.target.value })} className="mt-1 w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20" placeholder="1" inputMode="numeric" aria-label={t(lang, 'qtyOptional')} />
                 </label>
               </div>
               <label className="block">
                 <span className="text-label-md text-on-surface-variant">{t(lang, 'timeLabel')}</span>
-                <input value={newMed.time} onChange={(e) => setNewMed({ ...newMed, time: e.target.value })} className="mt-1 w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20" placeholder="8:00 AM" />
+                <input value={newMed.time} onChange={(e) => setNewMed({ ...newMed, time: e.target.value })} className="mt-1 w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20" placeholder="8:00 AM" aria-label={t(lang, 'timeLabel')} />
               </label>
               <button className="w-full py-3 rounded-full bg-primary text-on-primary text-label-lg shadow-sm active-scale transition-transform" type="submit">{t(lang, 'saveMedicine')}</button>
             </form>
@@ -2097,6 +2085,19 @@ function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, act
       <section className="glass-card rounded-2xl p-2">
         {[
           { icon: 'badge', label: t(lang, 'patientId'), value: data.patientId },
+          { icon: 'person', label: t(lang, 'gender'), value: (
+            <select
+              value={data.patientGender || ''}
+              onChange={(e) => onUpdateData?.({ patientGender: e.target.value || null })}
+              aria-label={t(lang, 'gender')}
+              className="px-2 py-1 rounded-lg bg-surface-container-low text-on-surface text-body-sm outline-none focus:ring-2 focus:ring-primary/20"
+            >
+              <option value="">{t(lang, 'genderUnspecified')}</option>
+              <option value="Male">{t(lang, 'genderMale')}</option>
+              <option value="Female">{t(lang, 'genderFemale')}</option>
+              <option value="Other">{t(lang, 'genderOther')}</option>
+            </select>
+          ) },
           { icon: 'calendar_today', label: t(lang, 'chronoAge'), value: t(lang, 'chronoAgeYears', { n: data.chronoAge }) },
           { icon: 'local_fire_department', label: t(lang, 'recoveryDay'), value: t(lang, 'dayN', { n: data.recoveryDay }) },
           { icon: 'description', label: t(lang, 'dataStored'), value: !user ? t(lang, 'dataStoredLocal') : syncStatus === 'error' ? t(lang, 'syncError') : syncStatus === 'saving' ? t(lang, 'syncSaving') : syncStatus === 'saved' ? t(lang, 'dataSynced', { name: userName }) : t(lang, 'dataSyncedIdle', { name: userName }) },
@@ -2124,7 +2125,7 @@ function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, act
       <section className="glass-card rounded-2xl p-4 space-y-3">
         <h3 className="text-headline-md text-on-surface">{t(lang, 'yourData')}</h3>
         <p className="text-body-sm text-on-surface-variant mt-1">{t(lang, 'yourDataSub')}</p>
-        <input type="file" accept=".json" className="hidden" id="import-file" onChange={(e) => {
+        <input type="file" accept=".json" className="hidden" id="import-file" aria-label={t(lang, 'importBackup')} onChange={(e) => {
           const f = e.target.files?.[0];
           if (!f) return;
           importPatientData(f, patientName).then((parsed) => {
@@ -2178,6 +2179,7 @@ function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, act
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20"
                   placeholder="you@example.com"
+                  aria-label="Email"
                 />
               </label>
               <label className="block">
@@ -2190,6 +2192,7 @@ function ProfilePage({ data, navTo, onUpdateData, lang = 'en', onChangeLang, act
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full px-3 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-body-md outline-none focus:ring-2 focus:ring-primary/20"
                   placeholder="••••••"
+                  aria-label="Password"
                 />
               </label>
             </div>
