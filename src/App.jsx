@@ -1,8 +1,10 @@
 ﻿import React, { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import { t, loadLanguage, saveLanguage, LANGS } from './i18n';
+import { PaddleOCR } from '@paddleocr/paddleocr-js';
 
 import { ClockGauge as BioLegClockGauge } from './bioleg/ClockGauge';
 import { calculateModelResults as calcBioLeg, biomarkerValuesToMap } from './bioleg/calculator';
+import { BioLegEditPanel } from './bioleg/BioLegEditPanel';
 import AIReportModal from './AIReportModal';
 import { CBMI_MODEL, CBLAI_MODEL, MODELS, defaultBiomarkersFromModel } from './bioleg/models';
 import {
@@ -503,6 +505,7 @@ function ReportUploadModal({ isOpen, onClose, onExtractedValues, lang = 'en' }) 
   const [fileName, setFileName] = useState('');
   const [status, setStatus] = useState('idle'); // idle | scanning | reviewing | applied
   const [extracted, setExtracted] = useState({});
+  const [rawOcrText, setRawOcrText] = useState('');
   const [preview, setPreview] = useState([]); // [{id, label, value, unit, matched}]
 
   if (!isOpen) return null;
@@ -517,44 +520,32 @@ function ReportUploadModal({ isOpen, onClose, onExtractedValues, lang = 'en' }) 
     setPreview([]);
   };
 
-  const handleScan = () => {
+  // PaddleOCR engine instance (lazy-initialized on first scan)
+  const [ocrEngine, setOcrEngine] = useState(null);
+
+  const getOcrEngine = useCallback(async () => {
+    if (ocrEngine) return ocrEngine;
+    const engine = await PaddleOCR.create({
+      lang: 'en',
+      ocrVersion: 'PP-OCRv5',
+      ortOptions: { backend: 'auto' },
+    });
+    setOcrEngine(engine);
+    return engine;
+  }, [ocrEngine]);
+
+  const handleScan = async () => {
     if (!file) return;
     setStatus('scanning');
-    // Simulate OCR + extraction delay
-    setTimeout(() => {
-      // Simulate OCR text from a lab report
-      const mockOcrText = `
-        Lab Report - Patient Biomarkers
-        hs-CRP: 4.8 mg/L
-        IL-6: 9.2 pg/mL
-        NLR: 3.2 ratio
-        CK-MM: 220 U/L
-        Aldolase A: 9.2 U/L
-        IGF-1: 82.8 ng/mL
-        Myostatin: 18.3 ng/mL
-        CTX-II: 510.7 pg/mL
-        PTH: 75.3 pg/mL
-        Ca/P Ratio: 2.9
-        Vitamin D: 25.4 ng/mL
-        Osteocalcin: 8.9 ng/mL
-        PINP: 9.7 ng/mL
-        HbA1c: 7.6 %
-        Total Cholesterol: 225.6 mg/dL
-        LDL Cholesterol: 185.5 mg/dL
-        HDL Cholesterol: 35.7 mg/dL
-        BDNF: 12.8 ng/mL
-        VEGF: 305.6 pg/mL
-        Nitric Oxide: 18.9 µmol/L
-        MDA: 1.23 µmol/L
-        MMP-9: 235.5 ng/mL
-        TGF-β1: 45.8 ng/mL
-        Substance P: 190 pg/mL
-        COMP: 520 ng/mL
-        Creatinine: 1.8 mg/dL
-        BUN: 21.8 mg/dL
-        eGFR: 82.7 mL/min
-      `;
-      const extracted = extractBiomarkersFromText(mockOcrText);
+    setExtracted({});
+    setPreview([]);
+    try {
+      const engine = await getOcrEngine();
+      const [result] = await engine.predict(file);
+      const items = result?.items || [];
+      // Build plain text from recognized lines with coordinates for context
+      const ocrText = items.map((it) => it.text).join('\n');
+      const extracted = extractBiomarkersFromText(ocrText);
       setExtracted(extracted);
       setPreview(
         Object.entries(extracted).map(([id, value]) => ({
@@ -565,8 +556,14 @@ function ReportUploadModal({ isOpen, onClose, onExtractedValues, lang = 'en' }) 
           matched: true,
         }))
       );
+      // Also expose raw OCR text for transparency
+      setRawOcrText(ocrText);
       setStatus('reviewing');
-    }, 1800);
+    } catch (err) {
+      console.error('[PaddleOCR] scan failed', err);
+      setStatus('idle');
+      alert(t(lang, 'ocrFailed') || 'OCR scan failed. Please try again.');
+    }
   };
 
   const handleApply = () => {
@@ -582,6 +579,7 @@ function ReportUploadModal({ isOpen, onClose, onExtractedValues, lang = 'en' }) 
     setFileName('');
     setStatus('idle');
     setExtracted({});
+    setRawOcrText('');
     setPreview([]);
   };
 
@@ -752,18 +750,6 @@ function DashboardPage({ data, navTo, lang = 'en', activeModel, handleModelChang
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={() => handleModelChange('cbmi')}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 border ${activeModel.id === 'cbmi' ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-surface-container-low text-on-surface-variant border-surface-variant hover:bg-surface-container-low/80'}`}
-            >
-              CBMI
-            </button>
-            <button
-              onClick={() => handleModelChange('cblai')}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 border ${activeModel.id === 'cblai' ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-surface-container-low text-on-surface-variant border-surface-variant hover:bg-surface-container-low/80'}`}
-            >
-              CBLAI
-            </button>
-            <button
               onClick={handleScan}
               className="p-1.5 rounded-full bg-surface-container-low text-on-surface-variant border border-surface-variant hover:bg-surface-container-low/80 transition-all"
               title="Scan Lab Report"
@@ -926,7 +912,7 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
   const [painVal, setPainVal] = useState(data.painScore);
   const [note, setNote] = useState(data.notes || '');
   const [saved, setSaved] = useState(false);
-  const [scanMessage, setScanMessage] = useState('');
+  const [showEditPanel, setShowEditPanel] = useState(false);
 
   const rangeConfig = {
     '7d': { avgPain: 2.4, romGain: '+14°' },
@@ -986,6 +972,7 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
     <PageShell lang={lang} title={t(lang, 'page_progress')} onBack={() => navTo('home')} navActive="progress" onSelectNav={navTo}>
       <MilestoneBadges streak={data.streak} lang={lang} />
 
+      {/* BioLeg Clock Section — prominent header with model toggle + scan */}
       <GlassCard className="p-4 space-y-4">
         <div className="flex items-center justify-between gap-3 mb-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -1019,28 +1006,31 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
             </button>
           </div>
         </div>
-        <div className="space-y-3 min-[400px]:space-y-0 min-[400px]:flex min-[400px]:items-start min-[400px]:justify-between min-[400px]:gap-3">
+
+        {/* Live bio-age readout strip */}
+        <div className="flex items-center justify-between gap-3 min-[400px]:flex-col min-[400px]:items-end min-[400px]:gap-3 mb-2">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-12 h-12 rounded-full bg-primary-fixed flex items-center justify-center text-primary shadow-sm shrink-0">
               <Icon name="timer" size={24} fill={1} />
             </div>
             <div className="min-w-0">
-              <h3 className="font-bold text-lg text-on-surface leading-tight">{t(lang, 'biolegClock')}</h3>
-              <p className="text-xs text-on-surface-variant">{t(lang, 'bioClockSubtitle')}</p>
+              <p className="text-[10px] uppercase tracking-wide text-on-surface-variant font-semibold">{t(lang, 'bioLegAge')}</p>
+              <span className="text-3xl font-black text-primary whitespace-nowrap">{results.bioAge.toFixed(1)} {t(lang, 'yrs')}</span>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 min-w-0 min-[400px]:flex-col min-[400px]:items-end min-[400px]:shrink-0">
-            <span className="text-2xl font-bold text-primary whitespace-nowrap">{results.bioAge} {t(lang, 'yrs')}</span>
+          <div className="flex items-center gap-2 min-w-0 shrink-0">
             <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full whitespace-nowrap ${results.deltaAge <= 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-tertiary-fixed text-on-tertiary-fixed-variant'}`}>
-              {results.deltaAge > 0 ? t(lang, 'yrsVsChrono', { n: `+${results.deltaAge}` }) : t(lang, 'yrsVsChrono', { n: results.deltaAge })}
+              {results.deltaAge > 0 ? t(lang, 'yrsVsChrono', { n: `+${results.deltaAge.toFixed(1)}` }) : t(lang, 'yrsVsChrono', { n: results.deltaAge.toFixed(1) })}
             </span>
           </div>
         </div>
 
-        <div className="w-full max-w-[400px] mx-auto">
+        {/* The BioLeg Clock Gauge */}
+        <div className="w-full max-w-[460px] mx-auto">
           <BioLegClockGauge lang={lang} model={activeModel} calcResult={results} />
         </div>
 
+        {/* Key metric chips under the clock */}
         <div className="grid grid-cols-3 gap-1.5 min-[360px]:gap-2">
           <div className="rounded-xl bg-surface-container-low px-1.5 py-2.5 min-[360px]:px-2.5 text-center min-w-0">
             <p className="text-[10px] uppercase tracking-wide text-on-surface-variant font-semibold leading-tight">{t(lang, 'chronoAge')}</p>
@@ -1048,14 +1038,15 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
           </div>
           <div className="rounded-xl bg-surface-container-low px-1.5 py-2.5 min-[360px]:px-2.5 text-center min-w-0">
             <p className="text-[10px] uppercase tracking-wide text-on-surface-variant font-semibold leading-tight">{t(lang, 'bioLegAge')}</p>
-            <p className="text-headline-md text-primary mt-1 whitespace-nowrap">{results.bioAge} {t(lang, 'yrs')}</p>
+            <p className="text-headline-md text-primary mt-1 whitespace-nowrap">{results.bioAge.toFixed(1)} {t(lang, 'yrs')}</p>
           </div>
           <div className="rounded-xl bg-surface-container-low px-1.5 py-2.5 min-[360px]:px-2.5 text-center min-w-0">
             <p className="text-[10px] uppercase tracking-wide text-on-surface-variant font-semibold leading-tight">{t(lang, 'ageGap')}</p>
-            <p className={`text-headline-md mt-1 whitespace-nowrap ${results.deltaAge <= 0 ? 'text-secondary' : 'text-tertiary'}`}>{results.deltaAge > 0 ? '+' : ''}{results.deltaAge} {t(lang, 'yrs')}</p>
+            <p className={`text-headline-md mt-1 whitespace-nowrap ${results.deltaAge <= 0 ? 'text-secondary' : 'text-tertiary'}`}>{results.deltaAge > 0 ? '+' : ''}{results.deltaAge.toFixed(1)} {t(lang, 'yrs')}</p>
           </div>
         </div>
 
+        {/* Interpretation note */}
         <div className={`p-3 rounded-xl border flex items-start gap-3 ${results.deltaAge <= 0 ? 'bg-emerald-50 border-emerald-100 text-emerald-800' : 'bg-tertiary-fixed/50 border-tertiary/15 text-on-tertiary-fixed-variant'}`}>
           <Icon name="auto_awesome" size={20} fill={1} className={results.deltaAge <= 0 ? 'text-emerald-600' : 'text-tertiary'} />
           <div className="text-xs leading-relaxed">
@@ -1065,6 +1056,39 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
           </div>
         </div>
       </GlassCard>
+
+      {/* Primary Edit Bio Data button — directly below the BioLeg clock, opens dropdown panel */}
+      <div className="flex justify-center mb-3">
+        <button
+          onClick={() => setShowEditPanel(true)}
+          className="w-full max-w-sm inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-gradient-to-br from-primary to-secondary text-on-primary font-label-lg font-bold shadow-lg shadow-primary/30 hover:shadow-primary/50 active:scale-[0.97] transition-all duration-200 border border-white/40"
+        >
+          <Icon name="edit" size={18} fill={1} />
+          <span>{t(lang, 'editBioData')}</span>
+        </button>
+      </div>
+
+      {/* Quick actions row: scan report + load benchmark */}
+      <div className="grid grid-cols-2 gap-2 mb-3">
+        <button
+          onClick={handleScan}
+          className="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-surface-container-low border border-outline-variant/30 text-on-surface-variant font-medium hover:bg-surface-container-low/80 transition-all"
+          title="Scan Lab Report"
+        >
+          <Icon name="upload_file" size={16} fill={1} />
+          <span>{t(lang, 'uploadReport')}</span>
+        </button>
+        <button
+          onClick={() => {
+            setShowEditPanel(true);
+          }}
+          className="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-surface-container-low border border-outline-variant/30 text-on-surface-variant font-medium hover:bg-surface-container-low/80 transition-all"
+          title="Load benchmark case"
+        >
+          <Icon name="flag" size={16} fill={1} />
+          <span>{t(lang, 'loadBenchmark')}</span>
+        </button>
+      </div>
 
       <section className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1 bg-surface-container-low p-1 rounded-full shadow-sm">
@@ -1171,11 +1195,14 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
         <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={t(lang, 'notesPlaceholder')} rows={3} className="w-full rounded-xl bg-surface-container-low p-3 text-body-md text-on-surface placeholder:text-on-surface-variant/70 outline-none focus:ring-2 focus:ring-primary/20" />
       </GlassCard>
 
-      {showUploadModal && (
-        <ReportUploadModal
-          isOpen={showUploadModal}
-          onClose={() => setShowUploadModal(false)}
-          onExtractedValues={handleScanComplete}
+      {/* BioLeg Edit Data Panel — dropdown below the clock */}
+      {showEditPanel && (
+        <BioLegEditPanel
+          isOpen={showEditPanel}
+          onClose={() => setShowEditPanel(false)}
+          data={data}
+          onUpdateData={onUpdateData}
+          activeModel={activeModel}
           lang={lang}
         />
       )}
@@ -1681,6 +1708,7 @@ export default function App() {
   const [activeModelId, setActiveModelId] = useState('cbmi');
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [showAIReportModal, setShowAIReportModal] = useState(false);
+  const [showScanSuccess, setShowScanSuccess] = useState(false);
 
   const activeModel = MODELS.find((m) => m.id === activeModelId) || CBMI_MODEL;
 
@@ -1698,7 +1726,28 @@ export default function App() {
   const onUpdateData = useCallback((updates) => {
     setData((prev) => {
       const next = { ...prev, ...updates };
-      if (updates.exercises) {
+
+      // Determine which model to use for calculation
+      const modelForCalc = updates.activeModelId !== undefined
+        ? (MODELS.find((m) => m.id === updates.activeModelId) || CBMI_MODEL)
+        : activeModel;
+
+      // If model changed, reset biomarker values to the new model's presets
+      if (updates.activeModelId !== undefined && updates.activeModelId !== activeModelId) {
+        next.biomarkerValues = defaultBiomarkersFromModel(modelForCalc).map((b) => ({
+          ...b,
+          value: b.presetMrBose,
+        }));
+        // Apply the user's edited values on top of the new model's presets
+        if (updates.biomarkerValues) {
+          next.biomarkerValues = next.biomarkerValues.map((b) => {
+            if (updates.biomarkerValues[b.id] !== undefined) {
+              return { ...b, value: updates.biomarkerValues[b.id] };
+            }
+            return b;
+          });
+        }
+      } else if (updates.exercises) {
         next.exerciseCompleted = updates.exercises.filter((e) => e.completed).length;
         next.exerciseTotal = updates.exercises.length;
       }
@@ -1708,11 +1757,11 @@ export default function App() {
           b.id === 'pain_index' ? { ...b, value: updates.painScore } : b
         );
       }
-      const bio = calcBioLeg(activeModel, biomarkerValuesToMap(next.biomarkerValues || defaultBiomarkers), next.chronoAge || 42, 1.0);
+      const bio = calcBioLeg(modelForCalc, biomarkerValuesToMap(next.biomarkerValues || defaultBiomarkersFromModel(modelForCalc)), next.chronoAge || 42, 1.0);
       next.bioAge = bio.bioAge;
       return next;
     });
-  }, [activeModel]);
+  }, [activeModel, activeModelId]);
 
   // Auto-save to local device whenever data changes
   useEffect(() => {
@@ -1739,14 +1788,19 @@ export default function App() {
     setActiveModelId(modelId);
     const targetModel = MODELS.find((m) => m.id === modelId) || CBMI_MODEL;
     // Reset biomarker values to the new model's presets
-    setData((prev) => ({
-      ...prev,
-      activeModelId: modelId,
-      biomarkerValues: defaultBiomarkersFromModel(targetModel).map((b) => ({
-        ...b,
-        value: b.presetMrBose,
-      })),
-    }));
+    setData((prev) => {
+      const updated = {
+        ...prev,
+        activeModelId: modelId,
+        biomarkerValues: defaultBiomarkersFromModel(targetModel).map((b) => ({
+          ...b,
+          value: b.presetMrBose,
+        })),
+      };
+      const bio = calcBioLeg(targetModel, biomarkerValuesToMap(updated.biomarkerValues), prev.chronoAge || 42, 1.0);
+      updated.bioAge = bio.bioAge;
+      return updated;
+    });
   }, []);
 
   const handleScan = useCallback(() => {
@@ -1758,8 +1812,13 @@ export default function App() {
     if (!extractedValues || Object.keys(extractedValues).length === 0) return;
 
     const nextBiomarkers = (data.biomarkerValues || []).map((b) => {
-      if (extractedValues[b.id] !== undefined) {
-        return { ...b, value: Number(extractedValues[b.id]) };
+      let val = extractedValues[b.id];
+      // Fallback: for CBLAI models (_7 suffix), try matching the base CBMI ID
+      if (val === undefined && b.id.endsWith('_7')) {
+        val = extractedValues[b.id.replace('_7', '')];
+      }
+      if (val !== undefined) {
+        return { ...b, value: Number(val) };
       }
       return b;
     });
@@ -1767,6 +1826,9 @@ export default function App() {
     onUpdateData({
       biomarkerValues: nextBiomarkers,
     });
+
+    setShowScanSuccess(true);
+    setTimeout(() => setShowScanSuccess(false), 4000);
   }, [data, onUpdateData]);
 
   if (!hydrated) {
@@ -1832,6 +1894,22 @@ export default function App() {
           lang={lang}
           onDownloadPdf={() => {}}
         />
+      )}
+
+      {/* Scan success toast */}
+      {showScanSuccess && (
+        <div className="fixed bottom-20 right-4 z-50 max-w-sm animate-in slide-in-from-bottom-2 duration-200 shadow-2xl">
+          <div className="px-4 py-3 rounded-2xl border flex items-center gap-3 backdrop-blur-md font-bold text-xs bg-emerald-900/95 text-emerald-300 border-emerald-500/40">
+            <Icon name="check_circle" size={18} fill={1} className="text-emerald-400 shrink-0" />
+            <span className="flex-1 text-slate-100">Lab report scanned — biomarker values applied and BioLeg clock recalculated.</span>
+            <button
+              onClick={() => setShowScanSuccess(false)}
+              className="text-emerald-400 hover:text-white p-1 rounded-md cursor-pointer ml-1"
+            >
+              <Icon name="close" size={16} fill={1} />
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

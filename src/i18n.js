@@ -106,6 +106,7 @@ const en = {
   applyToSliders: 'Apply values',
   valuesApplied: 'Values applied ✓',
   bioAgeRecalculated: 'Your biological age has been recalculated.',
+  ocrFailed: 'OCR scan failed. Please try again.',
   // Care plan
   keepGoing: 'Keep going', careCompleted: "You've completed {done} of {total} prescribed exercises.",
   doneToday: 'Done today', activeTime: 'Active time', prescribedRoutine: 'Prescribed routine',
@@ -196,6 +197,25 @@ const en = {
   day_Mon: 'Mon', day_Tue: 'Tue', day_Wed: 'Wed', day_Thu: 'Thu', day_Fri: 'Fri', day_Sat: 'Sat', day_Sun: 'Sun',
   // Package label builder parts (Grade stays English)
   pkg_twoLimbsDays: '{grade} - {limbs} - {duration}',
+
+  // BioLeg Edit Data Panel
+  editBioData: 'Edit Bio Data',
+  editBioDataSub: 'Adjust biomarker values and chronological age to recalculate your biological leg age.',
+  chronologicalAge: 'Chronological Age',
+  biomarkerValues: 'Biomarker Values',
+  resetToDefaults: 'Reset to defaults',
+  applyChanges: 'Apply changes',
+  changesSaved: 'Changes saved — BioLeg clock recalculated.',
+  searchBiomarkers: 'Search biomarkers...',
+  filterAll: 'All',
+  filterByDomain: 'Filter by domain',
+  loadBenchmark: 'Load benchmark case',
+  loadHealthy: 'Load healthy baseline',
+  randomize: 'Randomize',
+  biomarkerValue: 'Value',
+  referenceRange: 'Ref range',
+  applyToClock: 'Apply to clock',
+  closeEditPanel: 'Close edit panel',
 };
 
 // ---------------------------------------------------------------------------
@@ -289,6 +309,7 @@ const hi = {
   applyToSliders: 'मान लागू करें',
   valuesApplied: 'मान लागू किए गए ✓',
   bioAgeRecalculated: 'आपकी जैविक आयु फिर से गणना की गई है।',
+  ocrFailed: 'OCR स्कैन विफल रहा। कृपया पुनः प्रयास करें।',
   keepGoing: 'जारी रखें', careCompleted: 'आपने निर्धारित {total} एक्सरसाइज़ में से {done} पूरी कर ली हैं।',
   doneToday: 'आज हुआ', activeTime: 'सक्रिय समय', prescribedRoutine: 'निर्धारित रूटीन',
   phaseWeek: 'चरण 2 • सप्ताह 3',
@@ -466,6 +487,7 @@ const bn = {
   applyToSliders: 'মান প্রয়োগ করুন',
   valuesApplied: 'মান প্রয়োগ হয়েছে ✓',
   bioAgeRecalculated: 'আপনার জৈবিক বয়স পুনরায় হিসাব করা হয়েছে।',
+  ocrFailed: 'OCR স্ক্যান ব্যর্থ হয়েছে। দয়া করে আবার চেষ্টা করুন।',
   keepGoing: 'চালিয়ে যান', careCompleted: 'আপনি নির্ধারিত {total}টি ব্যায়ামের মধ্যে {done}টি সম্পূর্ণ করেছেন।',
   doneToday: 'আজ হয়েছে', activeTime: 'সক্রিয় সময়', prescribedRoutine: 'নির্ধারিত রুটিন',
   phaseWeek: 'পর্যায় 2 • সপ্তাহ 3',
