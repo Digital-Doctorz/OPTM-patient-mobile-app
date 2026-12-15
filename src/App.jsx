@@ -1253,13 +1253,16 @@ function ProgressPage({ data, navTo, onUpdateData, lang = 'en', activeModel, han
       </section>
 
       {/* Primary Edit Bio Data button — directly below the BioLeg clock */}
-      <div className="flex justify-center mb-3">
+      <div className="relative flex justify-center mb-3">
+        <div className="absolute -inset-0.5 rounded-[25px] bg-gradient-to-br from-primary via-secondary to-tertiary opacity-30 blur-[8px] pointer-events-none transition-opacity duration-300 group-hover:opacity-60" />
         <button
           onClick={() => setShowEditPanel(true)}
-          className="w-full max-w-sm inline-flex items-center justify-center gap-2.5 px-6 py-4 rounded-[24px] bg-gradient-to-br from-secondary to-tertiary-fixed-dim text-on-secondary font-bold text-label-lg shadow-xl shadow-secondary/25 hover:shadow-secondary/40 active:scale-[0.97] transition-all duration-300 border border-white/30 backdrop-blur-sm"
+          className="relative z-10 w-full max-w-sm inline-flex items-center justify-center gap-2.5 px-6 py-4 rounded-[24px] bg-gradient-to-br from-tertiary via-primary to-secondary text-on-primary font-bold text-label-lg shadow-xl shadow-tertiary/30 group hover:from-primary hover:via-secondary hover:to-tertiary hover:shadow-tertiary/50 active:scale-[0.97] transition-all duration-300 border border-white/30 backdrop-blur-sm"
         >
-          <Icon name="edit" size={20} fill={1} />
-          <span>{t(lang, 'editBioData')}</span>
+          <div className="flex items-center justify-center gap-1">
+            <Icon name="edit" size={20} fill={1} />
+            <span>{t(lang, 'editBioData')}</span>
+          </div>
         </button>
       </div>
 
